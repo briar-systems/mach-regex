@@ -1,22 +1,54 @@
+[regex](../README.md) / [exec](README.md) / **dfa**
+
 # regex.exec.dfa
 
-## val NONE
+a lazy dfa: the program's threads determinized as a search needs them
 
-```mach
-pub val NONE: usize = 0xFFFFFFFFFFFFFFFF
-```
+a state is the list of instructions threads wait at, in the order the pike vm
+would rank them, with the context of the byte behind the position where the
+program's assertions read it, whether new threads may still start, and
+whether a match ended just before the byte that led to it. the closure of a
+state is taken only when the next byte is known, so every assertion and the
+code point boundary where new threads start is decided exactly, and each
+transition, once computed, is a table lookup by the byte's class.
 
-no position
+leftmost-first keeps a state's list in priority order and cuts every thread
+after a match. leftmost-longest separates threads by where they started with
+marks, and a match cuts the threads that started later, as RE2 does. reading
+backward, a state is a plain set, and every position where a match can begin
+is reported.
 
-## val BUDGET
+states live in an arena sized from the program when the dfa is made, so a
+search allocates nothing. a full arena is cleared and the search goes on
+from the state it was in. one that fills again before the search has read ten
+bytes for each state it holds gives up, and the caller searches another way.
 
-```mach
-pub val BUDGET: usize = 2097152
-```
+Source: [`src/exec/dfa.mach`](../../../src/exec/dfa.mach)
 
-the most memory one dfa's arena takes
+| Type | | |
+| :--- | :--- | :--- |
+| [`Kind`](#kind) | `tag` | how threads are ranked |
+| [`Outcome`](#outcome) | `tag` | what a search found |
+| [`Dfa`](#dfa) | `rec` | a lazy dfa for one program, and the scratch it searches in |
 
-## tag Kind
+| On `Kind` | |
+| :--- | :--- |
+| [`init`](#init) | make a lazy dfa for a program |
+
+| On `Dfa` | |
+| :--- | :--- |
+| [`dnit`](#dnit) | release a dfa's arena and scratch |
+| [`forward`](#forward) | search forward for where the leftmost match ends |
+| [`backward`](#backward) | search backward from where a match ends for the earliest position it can begin |
+
+| Constants | |
+| :--- | :--- |
+| [`NONE`](#constants) | no position |
+| [`BUDGET`](#constants) | the most memory one dfa's arena takes |
+
+---
+
+## Kind
 
 ```mach
 pub tag Kind: u8 {
@@ -28,11 +60,30 @@ pub tag Kind: u8 {
 
 how threads are ranked
 
-first: leftmost-first, a match cuts every thread after it
-longest: leftmost-longest, a match cuts the threads that started after it
-all: every match counts and nothing is cut
+| Case | Payload | |
+| :--- | :--- | :--- |
+| `first` |  | leftmost-first, a match cuts every thread after it |
+| `longest` |  | leftmost-longest, a match cuts the threads that started after it |
+| `all` |  | every match counts and nothing is cut |
 
-## tag Outcome
+### init
+
+```mach
+pub fun init(a: *std.allocator.Allocator, p: *Prog, kind: Kind, backward: bool, d: *Dfa) bool
+```
+
+make a lazy dfa for a program
+
+| Parameter | |
+| :--- | :--- |
+| `a` | the allocator the arena and scratch live in |
+| `p` | the program |
+| `kind` | how threads are ranked |
+| `backward` | the program reads the text right to left |
+| `d` | the dfa to fill |
+| **returns** | false when the allocator refuses, leaving nothing held |
+
+## Outcome
 
 ```mach
 pub tag Outcome: u8 {
@@ -44,96 +95,124 @@ pub tag Outcome: u8 {
 
 what a search found
 
-none: no match
-found: the position a match ends at reading forward, or begins at reading backward
-gave_up: the arena filled too often, and the search must be made another way
+| Case | Payload | |
+| :--- | :--- | :--- |
+| `none` |  | no match |
+| `found` | `usize` | the position a match ends at reading forward, or begins at reading backward |
+| `gave_up` |  | the arena filled too often, and the search must be made another way |
 
-## rec Dfa
+## Dfa
 
 ```mach
-pub rec Dfa;
+pub rec Dfa {
+    kind:     Kind;
+    backward: bool;
+    stride:   usize;
+    need:     u32;
+    cap:      usize;
+    count:    usize;
+    trans:    Vector[u32];
+    lists:    Vector[u32];
+    lens:     Vector[u32];
+    flags:    Vector[u32];
+    hashes:   Vector[u32];
+    pool:     Vector[u32];
+    used:     usize;
+    table:    Vector[u32];
+    starts:   [32]u32;
+    q:        Vector[u32];
+    qlen:     usize;
+    at_q:     Vector[u32];
+    stack:    Vector[u32];
+    out:      Vector[u32];
+    olen:     usize;
+    at_out:   Vector[u32];
+    held:     Vector[u32];
+    cleared:  bool;
+    since:    usize;
+}
 ```
 
 a lazy dfa for one program, and the scratch it searches in
 
-kind: how threads are ranked
-backward: the program reads the text right to left
-stride: transitions per state, one per byte class and one for the edge of the text
-need: the context flags the program's assertions read
-cap: the most states the arena holds
-count: states in use
-trans: each state's row of transitions, tagged, UNKNOWN where not yet computed
-lists: where each state's list begins in the pool
-lens: each state's list length
-flags: each state's flags
-hashes: each state's hash
-pool: the states' lists
-used: pool entries in use
-table: states by hash, open addressed, a state's index plus one or 0 for none
-starts: the start state for each context, tagged, UNKNOWN until made
-q: the closure being taken, every instruction reached in order, with marks
-qlen: entries in q
-at_q: where each instruction sits in q, meaningful only for members
-stack: the closure's pending instructions
-out: the list of the state a transition leads to
-olen: entries in out
-at_out: where each instruction sits in out, meaningful only for members
-held: the list of the current state, kept across a clearing
-cleared: whether the arena has been cleared in this search
-since: where the search was when it last cleared the arena
+| Field | Type | |
+| :--- | :--- | :--- |
+| `kind` | `Kind` | how threads are ranked |
+| `backward` | `bool` | the program reads the text right to left |
+| `stride` | `usize` | transitions per state, one per byte class and one for the edge of the text |
+| `need` | `u32` | the context flags the program's assertions read |
+| `cap` | `usize` | the most states the arena holds |
+| `count` | `usize` | states in use |
+| `trans` | `Vector[u32]` | each state's row of transitions, tagged, UNKNOWN where not yet computed |
+| `lists` | `Vector[u32]` | where each state's list begins in the pool |
+| `lens` | `Vector[u32]` | each state's list length |
+| `flags` | `Vector[u32]` | each state's flags |
+| `hashes` | `Vector[u32]` | each state's hash |
+| `pool` | `Vector[u32]` | the states' lists |
+| `used` | `usize` | pool entries in use |
+| `table` | `Vector[u32]` | states by hash, open addressed, a state's index plus one or 0 for none |
+| `starts` | `[32]u32` | the start state for each context, tagged, UNKNOWN until made |
+| `q` | `Vector[u32]` | the closure being taken, every instruction reached in order, with marks |
+| `qlen` | `usize` | entries in q |
+| `at_q` | `Vector[u32]` | where each instruction sits in q, meaningful only for members |
+| `stack` | `Vector[u32]` | the closure's pending instructions |
+| `out` | `Vector[u32]` | the list of the state a transition leads to |
+| `olen` | `usize` | entries in out |
+| `at_out` | `Vector[u32]` | where each instruction sits in out, meaningful only for members |
+| `held` | `Vector[u32]` | the list of the current state, kept across a clearing |
+| `cleared` | `bool` | whether the arena has been cleared in this search |
+| `since` | `usize` | where the search was when it last cleared the arena |
 
-## fun init
-
-```mach
-pub fun init(a: *A.Allocator, p: *Prog, kind: Kind, backward: bool, d: *Dfa) bool;
-```
-
-make a lazy dfa for a program
-
-a: the allocator the arena and scratch live in
-p: the program
-kind: how threads are ranked
-backward: the program reads the text right to left
-d: the dfa to fill
-ret: false when the allocator refuses, leaving nothing held
-
-## fun dnit
+### dnit
 
 ```mach
-pub fun dnit(d: *Dfa);
+pub fun dnit(d: *Dfa)
 ```
 
 release a dfa's arena and scratch
 
-d: the dfa
+| Parameter | |
+| :--- | :--- |
+| `d` | the dfa |
 
-## fun forward
+### forward
 
 ```mach
-pub fun forward(d: *Dfa, p: *Prog, text: View, from: usize, earliest: bool) Outcome;
+pub fun forward(d: *Dfa, p: *Prog, text: View, from: usize, earliest: bool) Outcome
 ```
 
 search forward for where the leftmost match ends
 
-d: a forward dfa for the program
-p: the program
-text: the text
-from: where matches may begin, a code point boundary
-earliest: stop at the first match found, for a search that asks only whether one exists
-ret: the end of the leftmost match, none, or gave_up
+| Parameter | |
+| :--- | :--- |
+| `d` | a forward dfa for the program |
+| `p` | the program |
+| `text` | the text |
+| `from` | where matches may begin, a code point boundary |
+| `earliest` | stop at the first match found, for a search that asks only whether one exists |
+| **returns** | the end of the leftmost match, none, or gave_up |
 
-## fun backward
+### backward
 
 ```mach
-pub fun backward(d: *Dfa, p: *Prog, text: View, from: usize, end: usize) Outcome;
+pub fun backward(d: *Dfa, p: *Prog, text: View, from: usize, end: usize) Outcome
 ```
 
 search backward from where a match ends for the earliest position it can begin
 
-d: a backward dfa for the reverse program
-p: the reverse program
-text: the text
-from: the earliest position a match may begin
-end: where the match ends
-ret: the earliest start, none, or gave_up
+| Parameter | |
+| :--- | :--- |
+| `d` | a backward dfa for the reverse program |
+| `p` | the reverse program |
+| `text` | the text |
+| `from` | the earliest position a match may begin |
+| `end` | where the match ends |
+| **returns** | the earliest start, none, or gave_up |
+
+## Constants
+
+| Name | Type | Value | |
+| :--- | :--- | :--- | :--- |
+| `NONE` | `usize` | `0xFFFFFFFFFFFFFFFF` | no position |
+| `BUDGET` | `usize` | `2097152` | the most memory one dfa's arena takes |
 

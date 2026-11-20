@@ -1,0 +1,12 @@
+[regex](../README.md) / **exec**
+
+# regex.exec
+
+| Module | |
+| :--- | :--- |
+| [`backtrack`](backtrack.md) | the bounded backtracker: the program depth first, each state entered once |
+| [`dfa`](dfa.md) | a lazy dfa: the program's threads determinized as a search needs them |
+| [`onepass`](onepass.md) | the one-pass engine: captures in a single deterministic pass when anchored |
+| [`pikevm`](pikevm.md) | the pike vm: every thread of the program in lockstep over the text |
+| [`prefix`](prefix.md) | finding the next place a match could begin |
+

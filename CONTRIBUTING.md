@@ -43,9 +43,9 @@ case: on a case-insensitive filesystem `Regex` would resolve to `regex.mach`.
 
 ## Documentation
 
-Every public declaration has a docstring. The API reference, `doc/README.md` and
-`doc/regex/`, is generated from them and committed. Regenerate it after changing
-any docstring or public declaration:
+Every public declaration has a docstring. The API reference, `doc/regex/` with
+its index at `doc/regex/README.md`, is generated from them and committed.
+Regenerate it after changing any docstring or public declaration:
 
 ```sh
 mach doc .
