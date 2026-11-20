@@ -762,7 +762,7 @@ rec Fixture {
 
 #[testing]
 fun open(f: *Fixture, pattern: str) {
-    testing.make(?f.t);
+    testing.init(?f.t);
     val a:     *A.Allocator                  = testing.allocator_of(?f.t);
     var flags: syntax.Flags;
     val tree:  res[syntax.Ast, syntax.Error] = syntax.parse(a, view(pattern, str_len(pattern)), flags, false);

@@ -446,7 +446,7 @@ fun text(s: str) View {
 
 #[testing]
 fun open(f: *Fixture, pattern: str, o: Options) {
-    testing.make(?f.t);
+    testing.init(?f.t);
     val a:  *A.Allocator      = testing.allocator_of(?f.t);
     val re: res[Regex, Error] = compile_with(a, text(pattern), o);
     f.ok = false;
@@ -646,7 +646,7 @@ test compile__options_and_errors {
     if (!f.ok || !finds(?f, "xa.b*", 0, 1, 5) || !misses(?f, "aab", 0)) { ret 3; }
     if (!close(?f))                                                     { ret 4; }
     var t: testing.Testing;
-    testing.make(?t);
+    testing.init(?t);
     val bad: res[Regex, Error] = compile(testing.allocator_of(?t), text("a(b"));
     if (sel bad.ok)                                               { ret 5; }
     if (bad.err.offset != 1 || str_len(error_text(bad.err)) == 0) { ret 6; }
@@ -656,7 +656,7 @@ test compile__options_and_errors {
 
 test quote__matches_its_text_exactly {
     var t: testing.Testing;
-    testing.make(?t);
+    testing.init(?t);
     val a:   *A.Allocator = testing.allocator_of(?t);
     var out: Vector[u8]   = vector.init[u8](a);
     val raw: str          = "1+1=2? (a|b) [x] {y} ^$ \\ .*";
@@ -988,7 +988,7 @@ test conformance__re2_search {
     var a:   A.Allocator;
     heap.native_source(?src);
     heap.init(?h, ?src, 0);
-    heap.make(?a, ?h);
+    heap.allocator(?a, ?h);
     var r: Run = Run{
         a:       ?a,
         texts:   vector.init[u8](?a),

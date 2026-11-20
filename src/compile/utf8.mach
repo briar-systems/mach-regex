@@ -156,7 +156,7 @@ pub fun sequences(lo: u32, hi: u32, out: *Vector[Seq]) bool {
 
 test utf8__sequences_of_every_code_point {
     var t: testing.Testing;
-    testing.make(?t);
+    testing.init(?t);
     var seqs: Vector[Seq] = vector.init[Seq](testing.allocator_of(?t));
     if (!sequences(0, 0x10FFFF, ?seqs)) { ret 1; }
     # the canonical split, lo and hi bytes by position

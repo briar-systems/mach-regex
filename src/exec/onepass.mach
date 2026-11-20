@@ -59,7 +59,7 @@ val MATCH: u32 = 0xFFFFFFFE;
 pub rec Entry {
     next:  u32;
     looks: u8;
-    after: u8;
+    after: bool;
     saves: u64;
 }
 
@@ -183,7 +183,7 @@ fun state_of(b: *Build, pc: u32) u32 {
             ret DEAD;
         }
     }
-    val none: Entry = Entry{next: DEAD, looks: 0, after: 0, saves: 0};
+    val none: Entry = Entry{next: DEAD, looks: 0, after: false, saves: 0};
     var k:    usize = t.len;
     for (k < need) {
         t.data[k] = none;
@@ -254,7 +254,7 @@ fun closure(b: *Build, id: u32) {
                 cnt;
             }
             if (sel i.match) {
-                b.op.table.data[row + b.op.stride - 1] = Entry{next: MATCH, looks: f.looks, after: 0, saves: f.saves};
+                b.op.table.data[row + b.op.stride - 1] = Entry{next: MATCH, looks: f.looks, after: false, saves: f.saves};
                 matched                                = true;
             }
             or (sel i.range) {
@@ -412,7 +412,7 @@ pub fun search(p: *Prog, op: *OnePass, c: *Cache, text: View, start: usize, long
         val e: Entry = entries[row + p.classes[text.data[at]::usize]::usize];
         if (e.next == DEAD) { brk; }
         # leftmost-first prefers the match to a byte met after it
-        if (here && !longest && e.after != 0)            { brk; }
+        if (here && !longest && e.after)                 { brk; }
         if (e.looks != 0 && !holding(e.looks, text, at)) { brk; }
         if (e.saves != 0)                                { record(e.saves, active, c.thread.data, at); }
         row = e.next::usize * op.stride;
@@ -440,7 +440,7 @@ rec Fixture {
 
 #[testing]
 fun open(f: *Fixture, pattern: str, multiline: bool) {
-    testing.make(?f.t);
+    testing.init(?f.t);
     val a:     *A.Allocator = testing.allocator_of(?f.t);
     var flags: syntax.Flags;
     flags.multiline = multiline;

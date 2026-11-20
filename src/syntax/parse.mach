@@ -1086,7 +1086,7 @@ fun parse_with(a: *A.Allocator, pattern: str, flags: Flags) res[Ast, Error] {
 #[testing]
 fun parses(pattern: str, want: str) bool {
     var t: testing.Testing;
-    testing.make(?t);
+    testing.init(?t);
     var flags: Flags;
     var got:   res[Ast, Error] = parse_with(testing.allocator_of(?t), pattern, flags);
     if (sel got.err) {
@@ -1107,7 +1107,7 @@ fun parses(pattern: str, want: str) bool {
 #[testing]
 fun fails(pattern: str, message: str, offset: usize) bool {
     var t: testing.Testing;
-    testing.make(?t);
+    testing.init(?t);
     var flags: Flags;
     val got:   res[Ast, Error] = parse_with(testing.allocator_of(?t), pattern, flags);
     if (sel got.ok) {
@@ -1206,7 +1206,7 @@ test parse__nesting_limit {
     }
     shallow[2000] = 0;
     var t: testing.Testing;
-    testing.make(?t);
+    testing.init(?t);
     var flags: Flags;
     var got:   res[Ast, Error] = parse_with(testing.allocator_of(?t), ?shallow[0], flags);
     if (sel got.err) {
@@ -1223,7 +1223,7 @@ test parse__allocation_failures {
     var n: usize = 1;
     for (n < 200) {
         var t: testing.Testing;
-        testing.make(?t);
+        testing.init(?t);
         testing.fail_at_ordinal(?t, n);
         var flags: Flags;
         var got:   res[Ast, Error] = parse_with(testing.allocator_of(?t), "(?P<n>a|[b-d\\pL])*x{2}", flags);
