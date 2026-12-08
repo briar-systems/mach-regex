@@ -2,8 +2,7 @@
 
 ## Building and testing
 
-The compiler version is `MACH_VERSION` in `.github/workflows/ci.yml`, within the
-`mach` range in `mach.toml`.
+CI installs the newest mach release within the `mach` range in `mach.toml`.
 
 ```sh
 mach dep pull .
@@ -156,9 +155,8 @@ the ones the runner can execute. To test on other hosts, dispatch it with
 Unicode tables (`python3 tools/unicode-tables --check`) and the API reference
 (`mach doc .` against `doc/`) are checked locally.
 
-The last job, `gate`, is the check the branch rules require. Change
-`MACH_VERSION` in `ci.yml` and `cd.yml` together with the `mach` range in
-`mach.toml`.
+The last job, `gate`, is the check the branch rules require. CI and CD install
+the newest mach release that the `mach` range in `mach.toml` allows.
 
 ## Releases
 
