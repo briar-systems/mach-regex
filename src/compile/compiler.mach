@@ -1040,7 +1040,7 @@ fun open(c: *Compiled, pattern: str) {
 
 #[testing]
 fun open_as(c: *Compiled, pattern: str, backward: bool) {
-    testing.make(?c.t);
+    testing.init(?c.t);
     val a:     *A.Allocator                  = testing.allocator_of(?c.t);
     var flags: syntax.Flags;
     val tree:  res[syntax.Ast, syntax.Error] = syntax.parse(a, view(pattern, str_len(pattern)), flags, false);
@@ -1173,7 +1173,7 @@ test compile__sizes_stay_small {
 
 test compile__errors {
     var t: testing.Testing;
-    testing.make(?t);
+    testing.init(?t);
     val a:     *A.Allocator                  = testing.allocator_of(?t);
     var flags: syntax.Flags;
     var tree:  res[syntax.Ast, syntax.Error] = syntax.parse(a, view("a\\p{Nope}", 9), flags, false);
@@ -1197,14 +1197,14 @@ test compile__errors {
 test compile__allocation_failures {
     # the parse draws on its own allocator, so each ordinal counts only the compiler's allocations
     var parsed: testing.Testing;
-    testing.make(?parsed);
+    testing.init(?parsed);
     var flags: syntax.Flags;
     var tree:  res[syntax.Ast, syntax.Error] = syntax.parse(testing.allocator_of(?parsed), view("(?i)(a|[b-d\\p{Greek}])*x{2}", 26), flags, false);
     if (sel tree.err) { ret 1; }
     var n: usize = 1;
     for (n < 400) {
         var t: testing.Testing;
-        testing.make(?t);
+        testing.init(?t);
         testing.fail_at_ordinal(?t, n);
         val got: res[Prog, syntax.Error] = compile(testing.allocator_of(?t), ?tree.ok);
         if (sel got.ok) {

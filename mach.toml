@@ -1,41 +1,42 @@
 [project]
 id = "regex"
 version = "0.2.0"
-mach = "^6"
+mach = "^7"
 src = "src"
-out = "out/{target.name}/{profile.name}"
+work = "out/{target.name}/{profile.name}"
 
 [target.linux-x86_64]
-isa = "x86_64"
-os  = "linux"
+arch = "x86_64"
+sys = "linux"
 abi = "sysv64"
 
 [target.linux-aarch64]
-isa = "aarch64"
-os  = "linux"
+arch = "aarch64"
+sys = "linux"
 abi = "aapcs64"
 
 [target.windows-x86_64]
-isa = "x86_64"
-os  = "windows"
+arch = "x86_64"
+sys = "windows"
 abi = "win64"
 
 [target.darwin-x86_64]
-isa = "x86_64"
-os  = "darwin"
+arch = "x86_64"
+sys = "darwin"
 abi = "sysv64"
 
 [target.darwin-aarch64]
-isa = "aarch64"
-os  = "darwin"
-abi = "aapcs64"
+arch = "aarch64"
+sys = "darwin"
+abi = "darwinpcs"
 
-# the library. as the default, its entry is what a dependent's `use regex;` binds
+# the library. its entry is the module a dependent imports as `use regex.lib.regex;`
 [artifact.regex]
 kind = "static"
 default = true
+export = true
 entry = "lib/regex.mach"
-out = "lib/regex"
+out = "{project.work}/lib/regex{artifact.suffix}"
 targets = ["*"]
 link = []
 need = []
@@ -44,7 +45,7 @@ need = []
 [artifact.rebar]
 kind = "bin"
 entry = "bin/rebar.mach"
-out = "bin/rebar{artifact.suffix}"
+out = "{project.work}/bin/rebar{artifact.suffix}"
 targets = ["*"]
 link = ["kernel32"]
 need = []
@@ -52,26 +53,22 @@ need = []
 [link.kernel32]
 source = "system"
 name = "kernel32.dll"
-os = ["windows"]
-isa = ["*"]
+sys = ["windows"]
+arch = ["*"]
 abi = ["*"]
 export = false
 
 [profile.debug]
 default = true
-opt = 0
+optimize = false
 debug = true
 simd = "scalarize"
-vectorize = false
-float_reassoc = false
 
 [profile.release]
-opt = 2
+optimize = true
 debug = false
 simd = "scalarize"
-vectorize = true
-float_reassoc = false
 
 [dep.std]
 git = "https://github.com/briar-systems/mach-std"
-version = "^9.0"
+ref = "branch/dev"

@@ -7,4 +7,4 @@
 - [Matching](matching.md): which match a search picks, positions and UTF-8,
   empty matches, cost and conformance.
 
-The [API reference](../README.md) is generated from the source by `mach doc .`.
+The [API reference](../regex/README.md) is generated from the source by `mach doc .`.

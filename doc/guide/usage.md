@@ -1,8 +1,8 @@
 # Using mach-regex
 
-Everything is reached through `use regex;`. The [demos](../../demo) are complete
-programs for each part of this guide, and the [API reference](../README.md) has
-every declaration.
+Everything is reached through `use regex.lib.regex;`. The [demos](../../demo)
+are complete programs for each part of this guide, and the
+[API reference](../regex/README.md) has every declaration.
 
 ## Compiling
 

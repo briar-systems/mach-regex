@@ -463,7 +463,7 @@ test search__agrees_with_the_pike_vm_over_re2_data {
     var a:   A.Allocator;
     heap.native_source(?src);
     heap.init(?h, ?src, 0);
-    heap.make(?a, ?h);
+    heap.allocator(?a, ?h);
     var texts:    Vector[u8]    = vector.init[u8](?a);
     var starts:   Vector[usize] = vector.init[usize](?a);
     var pattern:  Vector[u8]    = vector.init[u8](?a);
@@ -551,7 +551,7 @@ fun open_str(a: *A.Allocator, e: *Engines, pattern: str) {
 
 test search__linear_at_capacity {
     var t: testing.Testing;
-    testing.make(?t);
+    testing.init(?t);
     val a: *A.Allocator = testing.allocator_of(?t);
     var e: Engines;
     open_str(a, ?e, "(a*)*(b)");

@@ -1,9 +1,9 @@
 # regular expressions with RE2 syntax, matched in linear time
 #
-# the public surface of mach-regex, so consumers write `use regex;` and reach
-# everything through it. the syntax tree, the compiler and the unicode tables
-# stay reachable by their full paths, regex.syntax, regex.compile and
-# regex.unicode, for tools that need them.
+# the public surface of mach-regex, so consumers write `use regex.lib.regex;`
+# and reach everything through it. the syntax tree, the compiler and the
+# unicode tables stay reachable by their full paths, regex.syntax,
+# regex.compile and regex.unicode, for tools that need them.
 
 use std.runtime;
 

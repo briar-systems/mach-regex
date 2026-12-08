@@ -313,7 +313,7 @@ fun main(argc: i64, argv: **u8) i64 {
     var a:   allocator.Allocator;
     heap.native_source(?src);
     heap.init(?h, ?src, 0);
-    heap.make(?a, ?h);
+    heap.allocator(?a, ?h);
 
     var input: reader.Reader                     = filesystem.reader(filesystem.STDIN);
     var raw:   res[Vector[u8], reader.ReadError] = reader.read_all(?a, ?input);
