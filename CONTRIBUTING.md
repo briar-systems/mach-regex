@@ -120,14 +120,17 @@ rebar cmp results.csv
 
 ## Workflow
 
-`dev` is the default branch. Work branches from it as `feat/<issue>` or
-`fix/<issue>` and merges back through a pull request. `main` only takes release
-merges from `dev`. A `hotfix/<issue>` branches from `main` and merges into both.
+`main` is the default and only long-lived branch. Work branches from it as
+`feat/<issue>` or `fix/<issue>` and returns through a pull request.
 
-Both branches require a pull request and a passing `gate` check. Neither can be
-deleted or force-pushed, and pull requests merge with a merge commit. Repository
-admins can bypass these rules to cut a release. Once a `v*` tag is pushed, only
-an admin can move or delete it.
+`main` requires a pull request and a passing `gate` check. It cannot be deleted
+or force-pushed, and pull requests squash merge, so the pull request title is the
+commit. Repository admins can bypass these rules to cut a release. Once a `v*` tag
+is pushed, only an admin can move or delete it.
+
+A dependency pin names a release version, or a commit on the dependency's `main`
+when no release carries the change yet. Never a branch, and never a commit that
+lives only on a feature branch, since squash merges leave those unreachable.
 
 Commits follow [Conventional Commits](https://www.conventionalcommits.org), with
 the issue number as the scope: `fix(#12): reject a negative length`. The
@@ -159,11 +162,10 @@ The last job, `gate`, is the check the branch rules require. Change
 
 ## Releases
 
-1. On a `chore/release-X.Y.Z` branch off `dev`, set `version` in `mach.toml` and
+1. On a `chore/release-X.Y.Z` branch off `main`, set `version` in `mach.toml` and
    write the release's section of `CHANGELOG.md` from the commits merged since
-   the last release, and merge that into `dev` as `chore(release): X.Y.Z`.
-2. Merge `dev` into `main` through a pull request.
-3. Tag `main` and push the tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+   the last release, and merge that into `main` as `chore(release): X.Y.Z`.
+2. Tag the merge commit and push the tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 
-`.github/workflows/cd.yml` checks the tag against the manifest, tests every host
+`.github/workflows/cd.yml` checks that the tag is on `main` and matches the manifest, tests every host
 the library ships to, packages the artifacts and publishes the release.
