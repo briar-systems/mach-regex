@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-11
+
+### Changed
+
+- The compiler range is `^8` and std `^10.9.0`, the demos' too, and dependencies are pinned in `mach.toml`, with `dep/` no longer tracked (mach#5311).
+
 ## [0.2.0] - 2026-09-27
 
 Searching is several times to thousands of times faster. On rebar's curated suite mach-regex goes from 54 times the fastest engine (geometric mean) to 5.1, ahead of Go's regexp at 14.7 and near RE2 at 4.1.
