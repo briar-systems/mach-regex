@@ -1,3 +1,4 @@
 out/
 tools/.ucd/
 demo/*/dep/
+/dep/
