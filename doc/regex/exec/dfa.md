@@ -31,24 +31,25 @@ Source: [`src/exec/dfa.mach`](../../../src/exec/dfa.mach)
 | [`Outcome`](#outcome) | `tag` | what a search found |
 | [`Dfa`](#dfa) | `rec` | a lazy dfa for one program, and the scratch it searches in |
 
-| On `Kind` | |
+| Functions | |
 | :--- | :--- |
 | [`init`](#init) | make a lazy dfa for a program |
-
-| On `Dfa` | |
-| :--- | :--- |
 | [`dnit`](#dnit) | release a dfa's arena and scratch |
 | [`forward`](#forward) | search forward for where the leftmost match ends |
 | [`backward`](#backward) | search backward from where a match ends for the earliest position it can begin |
 
-| Constants | |
-| :--- | :--- |
-| [`NONE`](#constants) | no position |
-| [`BUDGET`](#constants) | the most memory one dfa's arena takes |
-
 ---
 
-## Kind
+## Constants
+
+| Name | Type | Value | |
+| :--- | :--- | :--- | :--- |
+| `NONE` | `usize` | `0xFFFFFFFFFFFFFFFF` | no position |
+| `BUDGET` | `usize` | `2097152` | the most memory one dfa's arena takes |
+
+## Types
+
+### Kind
 
 ```mach
 pub tag Kind: u8 {
@@ -66,24 +67,7 @@ how threads are ranked
 | `longest` |  | leftmost-longest, a match cuts the threads that started after it |
 | `all` |  | every match counts and nothing is cut |
 
-### init
-
-```mach
-pub fun init(a: *std.allocator.Allocator, p: *Prog, kind: Kind, backward: bool, d: *Dfa) bool
-```
-
-make a lazy dfa for a program
-
-| Parameter | |
-| :--- | :--- |
-| `a` | the allocator the arena and scratch live in |
-| `p` | the program |
-| `kind` | how threads are ranked |
-| `backward` | the program reads the text right to left |
-| `d` | the dfa to fill |
-| **returns** | false when the allocator refuses, leaving nothing held |
-
-## Outcome
+### Outcome
 
 ```mach
 pub tag Outcome: u8 {
@@ -101,7 +85,7 @@ what a search found
 | `found` | `usize` | the position a match ends at reading forward, or begins at reading backward |
 | `gave_up` |  | the arena filled too often, and the search must be made another way |
 
-## Dfa
+### Dfa
 
 ```mach
 pub rec Dfa {
@@ -128,6 +112,7 @@ pub rec Dfa {
     olen:     usize;
     at_out:   Vector[u32];
     held:     Vector[u32];
+    stops:    Vector[u8];
     cleared:  bool;
     since:    usize;
 }
@@ -160,8 +145,28 @@ a lazy dfa for one program, and the scratch it searches in
 | `olen` | `usize` | entries in out |
 | `at_out` | `Vector[u32]` | where each instruction sits in out, meaningful only for members |
 | `held` | `Vector[u32]` | the list of the current state, kept across a clearing |
+| `stops` | `Vector[u8]` | per state and kind of byte behind, whether a backward search ending there matches, 0 until known |
 | `cleared` | `bool` | whether the arena has been cleared in this search |
 | `since` | `usize` | where the search was when it last cleared the arena |
+
+## Functions
+
+### init
+
+```mach
+pub fun init(a: *std.allocator.Allocator, p: *Prog, kind: Kind, backward: bool, d: *Dfa) bool
+```
+
+make a lazy dfa for a program
+
+| Parameter | |
+| :--- | :--- |
+| `a` | the allocator the arena and scratch live in |
+| `p` | the program |
+| `kind` | how threads are ranked |
+| `backward` | the program reads the text right to left |
+| `d` | the dfa to fill |
+| **returns** | false when the allocator refuses, leaving nothing held |
 
 ### dnit
 
@@ -208,11 +213,4 @@ search backward from where a match ends for the earliest position it can begin
 | `from` | the earliest position a match may begin |
 | `end` | where the match ends |
 | **returns** | the earliest start, none, or gave_up |
-
-## Constants
-
-| Name | Type | Value | |
-| :--- | :--- | :--- | :--- |
-| `NONE` | `usize` | `0xFFFFFFFFFFFFFFFF` | no position |
-| `BUDGET` | `usize` | `2097152` | the most memory one dfa's arena takes |
 

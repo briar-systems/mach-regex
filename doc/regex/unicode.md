@@ -10,67 +10,13 @@ the unicode version VERSION names.
 
 Source: [`src/unicode.mach`](../../src/unicode.mach)
 
-| Forwards | |
-| :--- | :--- |
-| [`Range`](#range), [`Table`](#table), [`class`](#class), [`simple_fold`](#simple_fold), [`VERSION`](#version) | |
-
----
-
 ## Forwards
 
-### Range
-
-Forwards [`regex.unicode.lookup.Range`](unicode/lookup.md#range).
-
-```mach
-pub rec Range {
-    lo: u32;
-    hi: u32;
-}
-```
-
-an inclusive range of code points
-
-### Table
-
-Forwards [`regex.unicode.lookup.Table`](unicode/lookup.md#table).
-
-```mach
-pub rec Table {
-    ranges: *Range;
-    len:    usize;
-}
-```
-
-a borrowed view of a static range table, sorted and non-overlapping
-
-### class
-
-Forwards [`regex.unicode.lookup.class`](unicode/lookup.md#class).
-
-```mach
-pub fun class(name: View) opt[Table]
-```
-
-the table of a class name as RE2 accepts it: a general category, a script or Any
-
-### simple_fold
-
-Forwards [`regex.unicode.lookup.simple_fold`](unicode/lookup.md#simple_fold).
-
-```mach
-pub fun simple_fold(cp: u32) u32
-```
-
-the next code point in cp's simple case folding orbit, as go's unicode.SimpleFold
-
-### VERSION
-
-Forwards [`regex.unicode.version.VERSION`](unicode/version.md#constants).
-
-```mach
-pub val VERSION: str = "18.0.0"
-```
-
-the unicode version, as major.minor.update
+| Name | Kind | From | |
+| :--- | :--- | :--- | :--- |
+| `Range` | `rec` | [`regex.unicode.lookup.Range`](unicode/lookup.md#range) | an inclusive range of code points |
+| `Table` | `rec` | [`regex.unicode.lookup.Table`](unicode/lookup.md#table) | a borrowed view of a static range table, sorted and non-overlapping |
+| `class` | `fun` | [`regex.unicode.lookup.class`](unicode/lookup.md#class) | the table of a class name as RE2 accepts it: a general category, a script or Any |
+| `simple_fold` | `fun` | [`regex.unicode.lookup.simple_fold`](unicode/lookup.md#simple_fold) | the next code point in cp's simple case folding orbit, as go's unicode.SimpleFold |
+| `VERSION` | `val` | [`regex.unicode.version.VERSION`](unicode/version.md#constants) | the unicode version, as major.minor.update |
 

@@ -9,4 +9,5 @@
 | [`onepass`](onepass.md) | the one-pass engine: captures in a single deterministic pass when anchored |
 | [`pikevm`](pikevm.md) | the pike vm: every thread of the program in lockstep over the text |
 | [`prefix`](prefix.md) | finding the next place a match could begin |
+| [`shape`](shape.md) | where a program's capture slots sit relative to a match's bounds, so the dfas' bounds can give every group |
 

@@ -1,0 +1,355 @@
+# where a program's capture slots sit relative to a match's bounds, so the dfas' bounds can give every group
+
+use A: std.allocator;
+use std.collections.vector;
+use std.collections.vector.Vector;
+use std.types.bool.bool;
+use std.types.bool.false;
+use std.types.bool.true;
+use std.types.result.res;
+use std.types.size.usize;
+
+use regex.compile.program.Inst;
+use regex.compile.program.Prog;
+
+# an offset or length that differs between matches
+pub val NONE: usize = 0xFFFFFFFFFFFFFFFF;
+
+# a distance no path has reached, and one that differs between paths
+val UNSET:  u32 = 0xFFFFFFFF;
+val VARIES: u32 = 0xFFFFFFFE;
+
+# a slot more than one save writes
+val MANY: u32 = 0xFFFFFFFE;
+
+# the fixed parts of a program's matches
+# ---
+# length:  every match's length, NONE when they differ
+# offsets: each slot's distance from the match's start, or back from its end
+# ends:    whether each slot's offset counts back from the end
+# derived: every slot is fixed, so the bounds give every group
+pub rec Shape {
+    length:  usize;
+    offsets: Vector[usize];
+    ends:    Vector[bool];
+    derived: bool;
+}
+
+# a predecessor and the bytes its step reads
+rec Edge {
+    from:  u32;
+    bytes: u32;
+}
+
+# the analysis's scratch
+rec Work {
+    p:     *Prog;
+    front: Vector[u32];
+    back:  Vector[u32];
+    first: Vector[u32];
+    fill:  Vector[u32];
+    preds: Vector[Edge];
+    stack: Vector[u32];
+    seen:  Vector[u32];
+    ok:    bool;
+}
+
+# a shape that fixes nothing
+# ---
+# a:   the allocator its vectors grow in
+# ret: the shape
+pub fun init(a: *A.Allocator) Shape {
+    ret Shape{length: NONE, offsets: vector.init[usize](a), ends: vector.init[bool](a), derived: false};
+}
+
+# release a shape
+# ---
+# s: the shape
+pub fun dnit(s: *Shape) {
+    vector.dnit[usize](?s.offsets);
+    vector.dnit[bool](?s.ends);
+}
+
+# the k-th successor of an instruction and the bytes the step reads
+fun successor(p: *Prog, pc: u32, k: u32, to: *u32, bytes: *u32) bool {
+    val i: Inst = p.insts.data[pc];
+    @bytes = 0;
+    if (sel i.range) {
+        @to    = i.range.next;
+        @bytes = 1;
+        ret k == 0;
+    }
+    if (sel i.sparse) {
+        if (k >= i.sparse.len) { ret false; }
+        @to    = p.trans.data[i.sparse.start + k].next;
+        @bytes = 1;
+        ret true;
+    }
+    if (sel i.split) {
+        @to = i.split.x;
+        if (k == 1) { @to = i.split.y; }
+        ret k < 2;
+    }
+    if (sel i.save) {
+        @to = i.save.next;
+        ret k == 0;
+    }
+    if (sel i.look) {
+        @to = i.look.next;
+        ret k == 0;
+    }
+    ret false;
+}
+
+fun filled(w: *Work, v: *Vector[u32], n: usize, value: u32) {
+    if (!w.ok) { ret; }
+    val grown: res[usize, A.Error] = vector.ensure[u32](v, n);
+    if (sel grown.err) {
+        w.ok = false;
+        ret;
+    }
+    v.len = n;
+    var k: usize = 0;
+    for (k < n) {
+        v.data[k] = value;
+        k         = k + 1;
+    }
+}
+
+fun push(w: *Work, pc: u32) {
+    val pushed: res[usize, A.Error] = vector.push[u32](?w.stack, pc);
+    if (sel pushed.err) { w.ok = false; }
+}
+
+fun pop(w: *Work) u32 {
+    w.stack.len = w.stack.len - 1;
+    ret w.stack.data[w.stack.len];
+}
+
+# merge a distance into an instruction's, queueing it when that changes it
+fun reach(w: *Work, dist: *Vector[u32], pc: u32, d: u32) {
+    val cur: u32 = dist.data[pc];
+    if (cur == VARIES || cur == d)   { ret; }
+    if (cur == UNSET && d != VARIES) { dist.data[pc] = d; }
+    or                               { dist.data[pc] = VARIES; }
+    push(w, pc);
+}
+
+# the distance one step further
+fun along(d: u32, bytes: u32) u32 {
+    if (d == VARIES) { ret VARIES; }
+    ret d + bytes;
+}
+
+# the bytes from the start to each instruction, over every path
+fun forward(w: *Work) {
+    val p: *Prog = w.p;
+    filled(w, ?w.front, p.insts.len, UNSET);
+    if (!w.ok) { ret; }
+    w.front.data[p.start] = 0;
+    push(w, p.start);
+    for (w.ok && w.stack.len > 0) {
+        val pc:    u32 = pop(w);
+        var k:     u32 = 0;
+        var to:    u32 = 0;
+        var bytes: u32 = 0;
+        for (successor(p, pc, k, ?to, ?bytes)) {
+            reach(w, ?w.front, to, along(w.front.data[pc], bytes));
+            k = k + 1;
+        }
+    }
+}
+
+# the bytes from each instruction to a match, over every path that reaches one
+fun backward(w: *Work) {
+    val p: *Prog = w.p;
+    val n: usize = p.insts.len;
+    # predecessors grouped by successor, those of s from first[s] to first[s + 1]
+    filled(w, ?w.first, n + 1, 0);
+    filled(w, ?w.fill, n, 0);
+    if (!w.ok) { ret; }
+    var pc:    u32 = 0;
+    var to:    u32 = 0;
+    var bytes: u32 = 0;
+    for (pc::usize < n) {
+        var k: u32 = 0;
+        for (successor(p, pc, k, ?to, ?bytes)) {
+            w.first.data[to + 1] = w.first.data[to + 1] + 1;
+            k                    = k + 1;
+        }
+        pc = pc + 1;
+    }
+    var s: usize = 0;
+    for (s < n) {
+        w.first.data[s + 1] = w.first.data[s + 1] + w.first.data[s];
+        s                   = s + 1;
+    }
+    val grown: res[usize, A.Error] = vector.ensure[Edge](?w.preds, w.first.data[n]::usize);
+    if (sel grown.err) {
+        w.ok = false;
+        ret;
+    }
+    w.preds.len = w.first.data[n]::usize;
+    pc          = 0;
+    for (pc::usize < n) {
+        var k: u32 = 0;
+        for (successor(p, pc, k, ?to, ?bytes)) {
+            w.preds.data[w.first.data[to] + w.fill.data[to]] = Edge{from: pc, bytes: bytes};
+            w.fill.data[to]                                  = w.fill.data[to] + 1;
+            k                                                = k + 1;
+        }
+        pc = pc + 1;
+    }
+    filled(w, ?w.back, n, UNSET);
+    if (!w.ok) { ret; }
+    pc = 0;
+    for (pc::usize < n) {
+        if (sel p.insts.data[pc].match) {
+            w.back.data[pc] = 0;
+            push(w, pc);
+        }
+        pc = pc + 1;
+    }
+    for (w.ok && w.stack.len > 0) {
+        val at: u32 = pop(w);
+        var e:  u32 = w.first.data[at];
+        for (e < w.first.data[at + 1]) {
+            val back: Edge = w.preds.data[e];
+            reach(w, ?w.back, back.from, along(w.back.data[at], back.bytes));
+            e = e + 1;
+        }
+    }
+}
+
+# whether every path from the start to a match passes through an instruction
+fun dominates(w: *Work, pc: u32) bool {
+    val p: *Prog = w.p;
+    if (p.start == pc) { ret true; }
+    filled(w, ?w.seen, p.insts.len, 0);
+    w.stack.len = 0;
+    if (!w.ok) { ret false; }
+    w.seen.data[p.start] = 1;
+    push(w, p.start);
+    for (w.ok && w.stack.len > 0) {
+        val at: u32 = pop(w);
+        if (sel p.insts.data[at].match) {
+            w.stack.len = 0;
+            ret false;
+        }
+        var k:     u32 = 0;
+        var to:    u32 = 0;
+        var bytes: u32 = 0;
+        for (successor(p, at, k, ?to, ?bytes)) {
+            if (to != pc && w.seen.data[to] == 0) {
+                w.seen.data[to] = 1;
+                push(w, to);
+            }
+            k = k + 1;
+        }
+    }
+    ret w.ok;
+}
+
+# find what a program's matches fix
+#
+# a slot is fixed when exactly one save writes it, every path to a match passes
+# that save, and the bytes before it on every path, or after it, are the same.
+# ---
+# a:   the allocator the analysis borrows scratch from
+# p:   the program
+# s:   a shape made by init, filled for the program
+# ret: true, or the memory error
+pub fun build(a: *A.Allocator, p: *Prog, s: *Shape) res[bool, A.Error] {
+    s.length      = NONE;
+    s.derived     = false;
+    s.offsets.len = 0;
+    s.ends.len    = 0;
+    var w: Work = Work{
+        p:     p,
+        front: vector.init[u32](a),
+        back:  vector.init[u32](a),
+        first: vector.init[u32](a),
+        fill:  vector.init[u32](a),
+        preds: vector.init[Edge](a),
+        stack: vector.init[u32](a),
+        seen:  vector.init[u32](a),
+        ok:    true,
+    };
+    fin {
+        vector.dnit[u32](?w.front);
+        vector.dnit[u32](?w.back);
+        vector.dnit[u32](?w.first);
+        vector.dnit[u32](?w.fill);
+        vector.dnit[Edge](?w.preds);
+        vector.dnit[u32](?w.stack);
+        vector.dnit[u32](?w.seen);
+    }
+    val oom:   res[bool, A.Error] = res[bool, A.Error].err{A.Error.exhausted{}};
+    val slots: usize              = p.slots::usize;
+    forward(?w);
+    backward(?w);
+    # the one save of each slot, UNSET for none or MANY
+    var save: Vector[u32] = vector.init[u32](a);
+    fin { vector.dnit[u32](?save); }
+    filled(?w, ?save, slots, UNSET);
+    if (!w.ok) { ret oom; }
+    var length: u32 = UNSET;
+    var pc:     u32 = 0;
+    for (pc::usize < p.insts.len) {
+        val i: Inst = p.insts.data[pc];
+        if (sel i.match) {
+            val d: u32 = w.front.data[pc];
+            if (length == UNSET) { length = d; }
+            or (length != d)     { length = VARIES; }
+        }
+        if (sel i.save) {
+            val slot: usize = i.save.slot::usize;
+            if (slot < slots && save.data[slot] == UNSET) { save.data[slot] = pc; }
+            or (slot < slots)                             { save.data[slot] = MANY; }
+        }
+        pc = pc + 1;
+    }
+    if (length != UNSET && length != VARIES) { s.length = length::usize; }
+    val grown_o: res[usize, A.Error] = vector.ensure[usize](?s.offsets, slots);
+    val grown_e: res[usize, A.Error] = vector.ensure[bool](?s.ends, slots);
+    if (sel grown_o.err || sel grown_e.err) { ret oom; }
+    s.offsets.len = slots;
+    s.ends.len    = slots;
+    var derived: bool  = true;
+    var slot:    usize = 0;
+    for (slot < slots) {
+        s.offsets.data[slot] = NONE;
+        s.ends.data[slot]    = false;
+        val at: u32 = save.data[slot];
+        if (at < MANY) {
+            val front: u32 = w.front.data[at];
+            val back:  u32 = w.back.data[at];
+            if ((front < VARIES || back < VARIES) && dominates(?w, at)) {
+                if (front < VARIES) { s.offsets.data[slot] = front::usize; }
+                or {
+                    s.offsets.data[slot] = back::usize;
+                    s.ends.data[slot]    = true;
+                }
+            }
+            if (!w.ok) { ret oom; }
+        }
+        if (s.offsets.data[slot] == NONE) { derived = false; }
+        slot = slot + 1;
+    }
+    s.derived = derived;
+    ret res[bool, A.Error].ok{true};
+}
+
+# a slot's value in a match with the given bounds, NONE when not fixed
+# ---
+# s:     the shape
+# slot:  the slot
+# start: the match's start
+# end:   the match's end
+# ret:   the slot's offset in the text
+pub fun slot_at(s: *Shape, slot: usize, start: usize, end: usize) usize {
+    val off: usize = s.offsets.data[slot];
+    if (off == NONE)       { ret NONE; }
+    if (s.ends.data[slot]) { ret end - off; }
+    ret start + off;
+}
