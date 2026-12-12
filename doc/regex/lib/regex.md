@@ -35,6 +35,7 @@ Source: [`src/lib/regex.mach`](../../../src/lib/regex.mach)
 | `is_match` | `fun` | [`regex.api.is_match`](../api.md#is_match) | whether the Regex matches anywhere in a text |
 | `iter` | `fun` | [`regex.api.iter`](../api.md#iter-1) | a search for successive matches from the start of a text |
 | `next` | `fun` | [`regex.api.next`](../api.md#next) | the next match of a successive search, as Go's FindAll gives them |
+| `plan` | `fun` | [`regex.api.plan`](../api.md#plan) | how searches with a Regex find a match's bounds and its groups, for a debug dump |
 | `quote` | `fun` | [`regex.api.quote`](../api.md#quote) | append a text with every metacharacter escaped, so it compiles to a pattern that matches exactly that text |
 | `slot_count` | `fun` | [`regex.api.slot_count`](../api.md#slot_count) | the capture slots a captures call fills, two per group and two for the match |
 | `Error` | `rec` | [`regex.syntax.errors.Error`](../syntax/errors.md#error) | a syntax error |

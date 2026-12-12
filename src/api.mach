@@ -647,7 +647,7 @@ test captures__shape_matches_the_engines_on_a_corpus {
                 var mine:   [16]usize;
                 var theirs: [16]usize;
                 val got:    bool = captures(?re, ?cc, all, from, ?mine[0]);
-                val want:   bool = captures_by_engines(?re, ?cc, all, from, ?theirs[0]);
+                val want:   bool = pikevm.search(?re.prog, ?cc.vm, all, aligned(all, from), false, re.longest, count, ?theirs[0]);
                 if (got != want) { ret 3; }
                 if (!got)        { brk; }
                 var k: usize = 0;
