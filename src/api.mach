@@ -29,8 +29,8 @@ use regex.exec.dfa;
 use regex.exec.onepass;
 use regex.exec.pikevm;
 use regex.syntax;
-use regex.syntax.Error;
-use regex.syntax.Kind;
+fwd regex.syntax.Error;
+fwd regex.syntax.Kind;
 
 # a capture slot for a group that took no part in the match
 pub val NONE: usize = 0xFFFFFFFFFFFFFFFF;
