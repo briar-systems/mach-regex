@@ -22,22 +22,26 @@ Source: [`src/compile/program.mach`](../../../src/compile/program.mach)
 | [`Inst`](#inst) | `tag` | one instruction |
 | [`Prog`](#prog) | `rec` | a compiled program |
 
-| On `Prog` | |
+| Functions | |
 | :--- | :--- |
 | [`init`](#init) | an empty program drawing on an allocator |
 | [`dnit`](#dnit) | release everything a program holds |
 | [`size`](#size) | the number of instructions |
 | [`step`](#step) | where a byte leads from an instruction that reads one |
 
-| Constants | |
-| :--- | :--- |
-| [`MAX_PREFIX`](#constants) | the most bytes of a required prefix a program keeps |
-| [`MAX_FIRSTS`](#constants) | the most first bytes a program keeps |
-| [`RANK`](#constants) | how common each byte is in typical text, higher for more common, from the memchr crate's default ranking, which is in the public domain |
-
 ---
 
-## Assert
+## Constants
+
+| Name | Type | Value | |
+| :--- | :--- | :--- | :--- |
+| `MAX_PREFIX` | `u32` | `16` | the most bytes of a required prefix a program keeps |
+| `MAX_FIRSTS` | `u32` | `16` | the most first bytes a program keeps |
+| `RANK` | `[256]u8` | `[256]u8{ 55, 52, 51, 50, 49, 48, 47, 46, 45, 103, 242, 66, 67, 229, 44, 43, 42, 41, 40, 39, 38, 37, 36, 35, 34, 33, 56, 32, 31, 30, 29, 28, 255, 148, 164, 149, 136, 160, 155, 173, 221, 222, 134, 122, 232, 202, 215, 224, 208, 220, 204, 187, 183, 179, 177, 168, 178, 200, 226, 195, 154, 184, 174, 126, 120, 191, 157, 194, 170, 189, 162, 161, 150, 193, 142, 137, 171, 176, 185, 167, 186, 112, 175, 192, 188, 156, 140, 143, 123, 133, 128, 147, 138, 146, 114, 223, 151, 249, 216, 238, 236, 253, 227, 218, 230, 247, 135, 180, 241, 233, 246, 244, 231, 139, 245, 243, 251, 235, 201, 196, 240, 214, 152, 182, 205, 181, 127, 27, 212, 211, 210, 213, 228, 197, 169, 159, 131, 172, 105, 80, 98, 96, 97, 81, 207, 145, 116, 115, 144, 130, 153, 121, 107, 132, 109, 110, 124, 111, 82, 108, 118, 141, 113, 129, 119, 125, 165, 117, 92, 106, 83, 72, 99, 93, 65, 79, 166, 237, 163, 199, 190, 225, 209, 203, 198, 217, 219, 206, 234, 248, 158, 239, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, }` | how common each byte is in typical text, higher for more common, from the memchr crate's default ranking, which is in the public domain |
+
+## Types
+
+### Assert
 
 ```mach
 pub tag Assert: u8 {
@@ -61,7 +65,7 @@ an empty-width assertion
 | `word_boundary` |  | between an ascii word byte and a byte that is not one |
 | `not_word_boundary` |  | not at an ascii word boundary |
 
-## Trans
+### Trans
 
 ```mach
 pub rec Trans {
@@ -79,7 +83,7 @@ a byte range and where a byte in it leads
 | `hi` | `u8` | the last byte |
 | `next` | `u32` | the instruction after a byte in the range |
 
-## Split
+### Split
 
 ```mach
 pub rec Split {
@@ -95,7 +99,7 @@ two ways on, the first preferred
 | `x` | `u32` | the preferred successor |
 | `y` | `u32` | the alternative |
 
-## Save
+### Save
 
 ```mach
 pub rec Save {
@@ -111,7 +115,7 @@ record the position in a capture slot
 | `slot` | `u32` | the slot, 2n for group n's start and 2n+1 for its end |
 | `next` | `u32` | the instruction after |
 
-## Look
+### Look
 
 ```mach
 pub rec Look {
@@ -127,7 +131,7 @@ test an empty-width assertion
 | `assert` | `Assert` | the assertion |
 | `next` | `u32` | the instruction after, when it holds |
 
-## Sparse
+### Sparse
 
 ```mach
 pub rec Sparse {
@@ -143,7 +147,7 @@ a run of the program's transitions, sorted and disjoint
 | `start` | `u32` | index of the first transition |
 | `len` | `u32` | number of transitions |
 
-## Inst
+### Inst
 
 ```mach
 pub tag Inst: u8 {
@@ -171,7 +175,7 @@ a zeroed instruction is fail, so an unfilled slot never matches.
 | `save` | `Save` | record the position in a capture slot |
 | `look` | `Look` | an empty-width assertion |
 
-## Prog
+### Prog
 
 ```mach
 pub rec Prog {
@@ -206,6 +210,8 @@ a compiled program
 | `inner_len` | `u32` | how many bytes of inner there are, 0 for none |
 | `classes` | `[256]u8` | each byte's class. the program never tells two bytes of a class apart |
 | `class_count` | `u32` | how many classes there are |
+
+## Functions
 
 ### init
 
@@ -260,12 +266,4 @@ where a byte leads from an instruction that reads one
 | `b` | the byte |
 | `next` | where the instruction after goes, when the byte is taken |
 | **returns** | whether the instruction reads the byte, false for any that reads none |
-
-## Constants
-
-| Name | Type | Value | |
-| :--- | :--- | :--- | :--- |
-| `MAX_PREFIX` | `u32` | `16` | the most bytes of a required prefix a program keeps |
-| `MAX_FIRSTS` | `u32` | `16` | the most first bytes a program keeps |
-| `RANK` | `[256]u8` | `[256]u8{ 55, 52, 51, 50, 49, 48, 47, 46, 45, 103, 242, 66, 67, 229, 44, 43, 42, 41, 40, 39, 38, 37, 36, 35, 34, 33, 56, 32, 31, 30, 29, 28, 255, 148, 164, 149, 136, 160, 155, 173, 221, 222, 134, 122, 232, 202, 215, 224, 208, 220, 204, 187, 183, 179, 177, 168, 178, 200, 226, 195, 154, 184, 174, 126, 120, 191, 157, 194, 170, 189, 162, 161, 150, 193, 142, 137, 171, 176, 185, 167, 186, 112, 175, 192, 188, 156, 140, 143, 123, 133, 128, 147, 138, 146, 114, 223, 151, 249, 216, 238, 236, 253, 227, 218, 230, 247, 135, 180, 241, 233, 246, 244, 231, 139, 245, 243, 251, 235, 201, 196, 240, 214, 152, 182, 205, 181, 127, 27, 212, 211, 210, 213, 228, 197, 169, 159, 131, 172, 105, 80, 98, 96, 97, 81, 207, 145, 116, 115, 144, 130, 153, 121, 107, 132, 109, 110, 124, 111, 82, 108, 118, 141, 113, 129, 119, 125, 165, 117, 92, 106, 83, 72, 99, 93, 65, 79, 166, 237, 163, 199, 190, 225, 209, 203, 198, 217, 219, 206, 234, 248, 158, 239, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, }` | how common each byte is in typical text, higher for more common, from the memchr crate's default ranking, which is in the public domain |
 

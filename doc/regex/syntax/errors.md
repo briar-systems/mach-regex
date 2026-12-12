@@ -15,13 +15,15 @@ Source: [`src/syntax/errors.mach`](../../../src/syntax/errors.mach)
 | [`Kind`](#kind) | `tag` | the kind of a syntax error |
 | [`Error`](#error) | `rec` | a syntax error |
 
-| On `Kind` | |
+| Functions | |
 | :--- | :--- |
 | [`text`](#text) | the message for an error kind |
 
 ---
 
-## Kind
+## Types
+
+### Kind
 
 ```mach
 pub tag Kind: u8 {
@@ -67,20 +69,7 @@ the kind of a syntax error
 | `large` |  | the compiled program would be too large |
 | `memory` |  | the allocator refused while parsing or compiling |
 
-### text
-
-```mach
-pub fun text(k: Kind) str
-```
-
-the message for an error kind
-
-| Parameter | |
-| :--- | :--- |
-| `k` | the kind |
-| **returns** | a lowercase description, as RE2 words it |
-
-## Error
+### Error
 
 ```mach
 pub rec Error {
@@ -95,4 +84,19 @@ a syntax error
 | :--- | :--- | :--- |
 | `kind` | `Kind` | what is wrong |
 | `offset` | `usize` | the byte offset in the pattern where it begins |
+
+## Functions
+
+### text
+
+```mach
+pub fun text(k: Kind) str
+```
+
+the message for an error kind
+
+| Parameter | |
+| :--- | :--- |
+| `k` | the kind |
+| **returns** | a lowercase description, as RE2 words it |
 

@@ -11,17 +11,16 @@ Source: [`src/unicode/lookup.mach`](../../../src/unicode/lookup.mach)
 | [`Range`](#range) | `rec` | an inclusive range of code points |
 | [`Table`](#table) | `rec` | a borrowed view of a static range table, sorted and non-overlapping |
 
-| On `Table` | |
-| :--- | :--- |
-| [`class`](#class) | the table of a class name as RE2 accepts it: a general category, a script or Any |
-
 | Functions | |
 | :--- | :--- |
+| [`class`](#class) | the table of a class name as RE2 accepts it: a general category, a script or Any |
 | [`simple_fold`](#simple_fold) | the next code point in cp's simple case folding orbit, as go's unicode.SimpleFold |
 
 ---
 
-## Range
+## Types
+
+### Range
 
 ```mach
 pub rec Range {
@@ -37,7 +36,7 @@ an inclusive range of code points
 | `lo` | `u32` | first code point |
 | `hi` | `u32` | last code point, at least lo |
 
-## Table
+### Table
 
 ```mach
 pub rec Table {
@@ -53,6 +52,8 @@ a borrowed view of a static range table, sorted and non-overlapping
 | `ranges` | `*Range` | the first range |
 | `len` | `usize` | number of ranges |
 
+## Functions
+
 ### class
 
 ```mach
@@ -65,8 +66,6 @@ the table of a class name as RE2 accepts it: a general category, a script or Any
 | :--- | :--- |
 | `name` | the class name, case-sensitive |
 | **returns** | the class's table, or none for an unknown name |
-
-## Functions
 
 ### simple_fold
 

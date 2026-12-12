@@ -28,19 +28,23 @@ Source: [`src/syntax/tree.mach`](../../../src/syntax/tree.mach)
 | [`Node`](#node) | `tag` | one node of a parsed pattern |
 | [`Ast`](#ast) | `rec` | a parsed pattern |
 
-| On `Ast` | |
+| Functions | |
 | :--- | :--- |
 | [`init`](#init) | an empty Ast drawing on an allocator |
 | [`dnit`](#dnit) | release everything an Ast holds |
 | [`groups`](#groups) | the number of capturing groups, not counting the whole match |
 
-| Constants | |
-| :--- | :--- |
-| [`UNBOUNDED`](#constants) | the most a repetition may take, standing for no upper bound |
-
 ---
 
-## Flags
+## Constants
+
+| Name | Type | Value | |
+| :--- | :--- | :--- | :--- |
+| `UNBOUNDED` | `u32` | `0xFFFFFFFF` | the most a repetition may take, standing for no upper bound |
+
+## Types
+
+### Flags
 
 ```mach
 pub rec Flags {
@@ -60,7 +64,7 @@ the flags in force where a node was parsed
 | `dotnl` | `bool` | . matches a newline, (?s) |
 | `ungreedy` | `bool` | repetition prefers fewer, (?U) |
 
-## Range
+### Range
 
 ```mach
 pub rec Range {
@@ -76,7 +80,7 @@ a range of code points, both ends included
 | `lo` | `u32` | the first code point |
 | `hi` | `u32` | the last code point |
 
-## Span
+### Span
 
 ```mach
 pub rec Span {
@@ -92,7 +96,7 @@ a run of entries in one of the Ast's vectors
 | `start` | `usize` | index of the first entry |
 | `len` | `usize` | number of entries |
 
-## Literal
+### Literal
 
 ```mach
 pub rec Literal {
@@ -108,7 +112,7 @@ one code point to match
 | `cp` | `u32` | the code point |
 | `fold` | `bool` | it matches in any case |
 
-## Unicode
+### Unicode
 
 ```mach
 pub rec Unicode {
@@ -126,7 +130,7 @@ a unicode class named by \\p or \\P, resolved when the pattern is compiled
 | `negated` | `bool` | it matches every code point outside the class |
 | `offset` | `usize` | where the escape begins in the pattern, for an unknown name |
 
-## Set
+### Set
 
 ```mach
 pub rec Set {
@@ -142,7 +146,7 @@ a set of code point ranges within a class
 | `ranges` | `Span` | span of the Ast's ranges |
 | `negated` | `bool` | it stands for every code point outside its ranges |
 
-## Item
+### Item
 
 ```mach
 pub tag Item: u8 {
@@ -161,7 +165,7 @@ excludes every case variant of a word character.
 | `set` | `Set` | ranges given literally or by a perl or posix class |
 | `unicode` | `Unicode` | a unicode class |
 
-## Class
+### Class
 
 ```mach
 pub rec Class {
@@ -182,7 +186,7 @@ complemented when negated is set.
 | `negated` | `bool` | it matches every code point outside the union |
 | `fold` | `bool` | letters match in any case |
 
-## Capture
+### Capture
 
 ```mach
 pub rec Capture {
@@ -200,7 +204,7 @@ a capturing group
 | `name` | `View` | its name, empty for an unnamed group |
 | `sub` | `usize` | the node it captures |
 
-## Repeat
+### Repeat
 
 ```mach
 pub rec Repeat {
@@ -220,7 +224,7 @@ a repetition
 | `max` | `u32` | the most repetitions, UNBOUNDED for no limit |
 | `greedy` | `bool` | it prefers more repetitions to fewer |
 
-## Node
+### Node
 
 ```mach
 pub tag Node: u8 {
@@ -262,7 +266,7 @@ one node of a parsed pattern
 | `concat` | `Span` | its children in sequence, a span of the Ast's kids |
 | `alternate` | `Span` | any one of its children, preferring earlier ones |
 
-## Ast
+### Ast
 
 ```mach
 pub rec Ast {
@@ -287,6 +291,8 @@ a parsed pattern
 | `ranges` | `Vector[Range]` | the ranges of every set |
 | `names` | `Vector[View]` | each group's name by index, empty for unnamed and for index 0 |
 | `root` | `usize` | the index of the root node |
+
+## Functions
 
 ### init
 
@@ -325,10 +331,4 @@ the number of capturing groups, not counting the whole match
 | :--- | :--- |
 | `ast` | the parsed pattern |
 | **returns** | how many groups it captures |
-
-## Constants
-
-| Name | Type | Value | |
-| :--- | :--- | :--- | :--- |
-| `UNBOUNDED` | `u32` | `0xFFFFFFFF` | the most a repetition may take, standing for no upper bound |
 

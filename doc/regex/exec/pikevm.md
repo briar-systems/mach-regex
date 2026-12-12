@@ -23,25 +23,26 @@ Source: [`src/exec/pikevm.mach`](../../../src/exec/pikevm.mach)
 | :--- | :--- | :--- |
 | [`Cache`](#cache) | `rec` | the scratch of a search, sized for one program |
 
-| On `Cache` | |
+| Functions | |
 | :--- | :--- |
 | [`init`](#init) | make the scratch for searching a program |
 | [`dnit`](#dnit) | release a cache's scratch |
+| [`holds`](#holds) | whether an assertion holds at a position of the text |
+| [`boundary`](#boundary) | whether a position does not split a utf-8 sequence |
 | [`search`](#search) | search a text for the program's match |
 | [`search_within`](#search_within) | search a text for the program's match, reading no byte at or past limit |
 
-| Functions | |
-| :--- | :--- |
-| [`holds`](#holds) | whether an assertion holds at a position of the text |
-| [`boundary`](#boundary) | whether a position does not split a utf-8 sequence |
-
-| Constants | |
-| :--- | :--- |
-| [`NONE`](#constants) | a capture slot no thread has set |
-
 ---
 
-## Cache
+## Constants
+
+| Name | Type | Value | |
+| :--- | :--- | :--- | :--- |
+| `NONE` | `usize` | `0xFFFFFFFFFFFFFFFF` | a capture slot no thread has set |
+
+## Types
+
+### Cache
 
 ```mach
 pub rec Cache {
@@ -71,6 +72,8 @@ the scratch of a search, sized for one program
 | `size` | `usize` | the program's instruction count it was sized for |
 | `steps` | `usize` | how many positions the last search stepped threads through |
 
+## Functions
+
 ### init
 
 ```mach
@@ -97,6 +100,35 @@ release a cache's scratch
 | Parameter | |
 | :--- | :--- |
 | `c` | the cache |
+
+### holds
+
+```mach
+pub fun holds(a: Assert, text: View, at: usize) bool
+```
+
+whether an assertion holds at a position of the text
+
+| Parameter | |
+| :--- | :--- |
+| `a` | the assertion |
+| `text` | the text |
+| `at` | the position |
+| **returns** | whether it holds there |
+
+### boundary
+
+```mach
+pub fun boundary(text: View, at: usize) bool
+```
+
+whether a position does not split a utf-8 sequence
+
+| Parameter | |
+| :--- | :--- |
+| `text` | the text |
+| `at` | the position |
+| **returns** | whether a code point may begin there |
 
 ### search
 
@@ -144,41 +176,4 @@ found with the same groups, as when the lazy dfas have found its bounds.
 | `active` | how many slots to record, at least 2 and at most the program's |
 | `out` | where the slots of the match go, active of them |
 | **returns** | whether there is a match |
-
-## Functions
-
-### holds
-
-```mach
-pub fun holds(a: Assert, text: View, at: usize) bool
-```
-
-whether an assertion holds at a position of the text
-
-| Parameter | |
-| :--- | :--- |
-| `a` | the assertion |
-| `text` | the text |
-| `at` | the position |
-| **returns** | whether it holds there |
-
-### boundary
-
-```mach
-pub fun boundary(text: View, at: usize) bool
-```
-
-whether a position does not split a utf-8 sequence
-
-| Parameter | |
-| :--- | :--- |
-| `text` | the text |
-| `at` | the position |
-| **returns** | whether a code point may begin there |
-
-## Constants
-
-| Name | Type | Value | |
-| :--- | :--- | :--- | :--- |
-| `NONE` | `usize` | `0xFFFFFFFFFFFFFFFF` | a capture slot no thread has set |
 

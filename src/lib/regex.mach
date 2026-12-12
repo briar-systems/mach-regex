@@ -8,7 +8,6 @@
 use std.runtime;
 
 use regex.api;
-use regex.syntax;
 
 fwd api.Cache;
 fwd api.Iter;
@@ -32,5 +31,5 @@ fwd api.iter;
 fwd api.next;
 fwd api.quote;
 fwd api.slot_count;
-fwd syntax.Error;
-fwd syntax.Kind;
+fwd api.Error;
+fwd api.Kind;

@@ -20,11 +20,13 @@ Uses types from [`regex.unicode`](../unicode.md).
 | [`fold`](#fold) | add every case variant of a set's code points, as RE2 folds a class |
 | [`append_table`](#append_table) | append a unicode table's ranges to a set |
 
-| Constants | |
-| :--- | :--- |
-| [`MAX_CP`](#constants) | the largest code point |
-
 ---
+
+## Constants
+
+| Name | Type | Value | |
+| :--- | :--- | :--- | :--- |
+| `MAX_CP` | `u32` | `0x10FFFF` | the largest code point |
 
 ## Functions
 
@@ -98,10 +100,4 @@ append a unicode table's ranges to a set
 | `v` | the set |
 | `t` | the table |
 | **returns** | false when the allocator refuses |
-
-## Constants
-
-| Name | Type | Value | |
-| :--- | :--- | :--- | :--- |
-| `MAX_CP` | `u32` | `0x10FFFF` | the largest code point |
 
