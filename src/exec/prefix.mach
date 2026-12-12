@@ -102,7 +102,9 @@ pub fun candidate(p: *Prog, text: View, from: usize, at: *usize) bool {
     val last: usize = text.len - width;
     var h:    usize = from + f.offset::usize;
     for (h <= last) {
+        # a kernel out of whole blocks can stop past the last position, with none fitting before it
         h = vector.skip(f, text.data, text.len, h);
+        if (h > last) { ret false; }
         var bits: u8 = fits(f, text.data, h);
         for (bits == 0 && h < last) {
             h    = h + 1;
@@ -148,10 +150,15 @@ test candidate__rarest_prefix_byte {
 }
 
 test candidate__any_of_the_first_bytes {
-    if (next_in("a|bc|c", "xxxxcxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxb", 0) != 4)  { ret 1; }
-    if (next_in("a|bc|c", "xxxxcxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxb", 5) != 45) { ret 2; }
-    if (next_in("a|bc|c", "xxxxcxxxxxxxxxxxxxb", 0) != 4)                             { ret 3; }
-    if (next_in("a|bc|c", "xxxxcxxxxxxxxxxxxxb", 5) != 18)                            { ret 4; }
+    # sherlock is a literal set, so a first byte alone is no candidate, and a folded form past the first blocks is one
+    val text: str = "xxxxxxxxxxxxxxxxxxxxs xx Sherlock xxxxxxxxxxxxxxxxxxxx\xC5\xBFherlock";
+    if (next_in("(?i)sherlock", text, 0) != 25)                                            { ret 5; }
+    if (next_in("(?i)sherlock", text, 26) != 54)                                           { ret 6; }
+    if (next_in("(?i)sky", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxs\xE2\x84\xAAy", 0) != 36) { ret 7; }
+    if (next_in("a|bc|c", "xxxxcxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxb", 0) != 4)       { ret 1; }
+    if (next_in("a|bc|c", "xxxxcxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxb", 5) != 45)      { ret 2; }
+    if (next_in("a|bc|c", "xxxxcxxxxxxxxxxxxxb", 0) != 4)                                  { ret 3; }
+    if (next_in("a|bc|c", "xxxxcxxxxxxxxxxxxxb", 5) != 18)                                 { ret 4; }
     ret 0;
 }
 

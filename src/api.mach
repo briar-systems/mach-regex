@@ -627,10 +627,11 @@ val CORPUS: [35]str = [35]str{
 
 # bytes the corpus text is drawn from, some multi-byte
 #[testing]
-val PIECES: [34]str = [34]str{
+val PIECES: [38]str = [38]str{
     "a", "b", "c", "x", "y", "z", "ab", "{{", "}}", " ", "\n", "=", ";", "@", ".com", "key=12;", "get /x ",
     "\xC3\xA9", "<p>", "\"", "4", "35", "password=s3cret&", "[10/Oct/2023:14:01:02 +0000]",
-    "GET", "Post", "\xC5\xBF", "\xE2\x84\xAA", "SPIDER", "/LogIn", "../", " 503 ", "wp-Admin", "puT"
+    "GET", "Post", "\xC5\xBF", "\xE2\x84\xAA", "SPIDER", "/LogIn", "../", " 503 ", "wp-Admin", "puT",
+    "po\xC5\xBFt", "\xC5\xBF\xE2\x84\xAAy", "\xE2\x84\xAAelvin", "sKy"
 };
 
 test captures__shape_matches_the_engines_on_a_corpus {
@@ -647,7 +648,7 @@ test captures__shape_matches_the_engines_on_a_corpus {
         seed = seed ^ (seed << 13);
         seed = seed ^ (seed >> 7);
         seed = seed ^ (seed << 17);
-        val piece: str   = PIECES[((seed >> 32) % 34)::usize];
+        val piece: str   = PIECES[((seed >> 32) % 38)::usize];
         var k:     usize = 0;
         for (piece[k] != 0) {
             put(?body, piece[k]);
@@ -755,6 +756,20 @@ test plan__skips_for_the_log_parser_patterns {
         if (!close(?f)) { ret 3; }
         k = k + 1;
     }
+    ret 0;
+}
+
+test find__folded_forms_of_a_literal_set {
+    var o: Options;
+    var f: Fixture;
+    # past the first vector blocks, so the scan has to find the folded bytes
+    open(?f, "(?i)get|post|put", o);
+    if (!f.ok || !finds(?f, "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxpo\xC5\xBFt", 0, 40, 45)) { ret 1; }
+    if (!close(?f))                                                                            { ret 2; }
+    open(?f, "(?i)(sk)y|kelvin", o);
+    if (!f.ok || !finds(?f, "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\xC5\xBF\xE2\x84\xAAy", 0, 40, 46)) { ret 3; }
+    if (!finds(?f, "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\xE2\x84\xAAELVIN", 0, 40, 48))              { ret 4; }
+    if (!close(?f))                                                                                      { ret 5; }
     ret 0;
 }
 
