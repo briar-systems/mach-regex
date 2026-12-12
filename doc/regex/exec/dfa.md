@@ -112,6 +112,7 @@ pub rec Dfa {
     olen:     usize;
     at_out:   Vector[u32];
     held:     Vector[u32];
+    stops:    Vector[u8];
     cleared:  bool;
     since:    usize;
 }
@@ -144,6 +145,7 @@ a lazy dfa for one program, and the scratch it searches in
 | `olen` | `usize` | entries in out |
 | `at_out` | `Vector[u32]` | where each instruction sits in out, meaningful only for members |
 | `held` | `Vector[u32]` | the list of the current state, kept across a clearing |
+| `stops` | `Vector[u8]` | per state and kind of byte behind, whether a backward search ending there matches, 0 until known |
 | `cleared` | `bool` | whether the arena has been cleared in this search |
 | `since` | `usize` | where the search was when it last cleared the arena |
 

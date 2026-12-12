@@ -11,7 +11,7 @@ was made for. positions are byte offsets into the text, which is utf-8.
 
 Source: [`src/api.mach`](../../src/api.mach)
 
-Uses types from [`regex.exec.backtrack`](exec/backtrack.md), [`regex.exec.dfa`](exec/dfa.md), [`regex.exec.onepass`](exec/onepass.md), [`regex.exec.pikevm`](exec/pikevm.md).
+Uses types from [`regex.exec.backtrack`](exec/backtrack.md), [`regex.exec.dfa`](exec/dfa.md), [`regex.exec.onepass`](exec/onepass.md), [`regex.exec.pikevm`](exec/pikevm.md), [`regex.exec.shape`](exec/shape.md).
 
 | Type | | |
 | :--- | :--- | :--- |
@@ -33,6 +33,7 @@ Uses types from [`regex.exec.backtrack`](exec/backtrack.md), [`regex.exec.dfa`](
 | [`slot_count`](#slot_count) | the capture slots a captures call fills, two per group and two for the match |
 | [`group_name`](#group_name) | a group's name |
 | [`group_index`](#group_index) | the index of a named group |
+| [`plan`](#plan) | how searches with a Regex find a match's bounds and its groups, for a debug dump |
 | [`is_match`](#is_match) | whether the Regex matches anywhere in a text |
 | [`find`](#find) | the leftmost match at or after an offset |
 | [`captures`](#captures) | the leftmost match at or after an offset, with every group's bounds |
@@ -101,6 +102,7 @@ pub rec Regex {
     offsets: Vector[usize];
     longest: bool;
     onepass: regex.exec.onepass.OnePass;
+    shape:   regex.exec.shape.Shape;
 }
 ```
 
@@ -115,6 +117,7 @@ a compiled pattern
 | `offsets` | `Vector[usize]` | where each group's name starts in names, one more than the groups |
 | `longest` | `bool` | it matches leftmost-longest |
 | `onepass` | `regex.exec.onepass.OnePass` | its one-pass table, ready when the program is one-pass |
+| `shape` | `regex.exec.shape.Shape` | where its matches fix their length and capture slots |
 
 ### Cache
 
@@ -289,6 +292,24 @@ the index of a named group
 | `re` | the Regex |
 | `name` | the name |
 | **returns** | the group's index, or none when no group has that name |
+
+### plan
+
+```mach
+pub fun plan(re: *Regex) str
+```
+
+how searches with a Regex find a match's bounds and its groups, for a debug dump
+
+the bounds come from the forward dfa alone when every match has one length,
+else from the forward and backward dfas. the groups come from fixed offsets
+from the bounds when the shape fixes every slot, else from the one-pass
+engine, else from the backtracker or the pike vm over the bounds.
+
+| Parameter | |
+| :--- | :--- |
+| `re` | the Regex |
+| **returns** | the plan, as "bounds: \<how>; groups: \<how>" |
 
 ### is_match
 
