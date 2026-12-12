@@ -18,6 +18,7 @@ use std.types.option.opt;
 use std.types.result.res;
 use std.types.size.usize;
 use std.types.string.str;
+use std.types.string.str_equals;
 use std.types.string.str_len;
 use std.types.view.View;
 use std.types.view.view;
@@ -28,6 +29,7 @@ use regex.exec.backtrack;
 use regex.exec.dfa;
 use regex.exec.onepass;
 use regex.exec.pikevm;
+use regex.exec.shape;
 use regex.syntax;
 use regex.syntax.Error;
 use regex.syntax.Kind;
@@ -70,6 +72,7 @@ pub rec Match {
 # offsets: where each group's name starts in names, one more than the groups
 # longest: it matches leftmost-longest
 # onepass: its one-pass table, ready when the program is one-pass
+# shape:   where its matches fix their length and capture slots
 pub rec Regex {
     a:       *A.Allocator;
     prog:    Prog;
@@ -78,6 +81,7 @@ pub rec Regex {
     offsets: Vector[usize];
     longest: bool;
     onepass: onepass.OnePass;
+    shape:   shape.Shape;
 }
 
 # the scratch of searching with one Regex
@@ -132,11 +136,12 @@ pub fun compile_with(a: *A.Allocator, pattern: View, o: Options) res[Regex, Erro
         program.dnit(?p.ok);
         ret res[Regex, Error].err{r.err};
     }
-    var re:    Regex              = Regex{a: a, prog: p.ok, rev: r.ok, names: vector.init[u8](a), offsets: vector.init[usize](a), longest: o.longest, onepass: onepass.init(a)};
-    val built: res[bool, A.Error] = onepass.build(a, ?re.prog, ?re.onepass);
+    var re:     Regex              = Regex{a: a, prog: p.ok, rev: r.ok, names: vector.init[u8](a), offsets: vector.init[usize](a), longest: o.longest, onepass: onepass.init(a), shape: shape.init(a)};
+    val built:  res[bool, A.Error] = onepass.build(a, ?re.prog, ?re.onepass);
+    val shaped: res[bool, A.Error] = shape.build(a, ?re.prog, ?re.shape);
     # names borrow the pattern, so the Regex keeps its own copy
     var g:  usize = 0;
-    var ok: bool  = sel built.ok;
+    var ok: bool  = sel built.ok && sel shaped.ok;
     for (g < tree.ok.names.len && ok) {
         val started: res[usize, A.Error] = vector.push[usize](?re.offsets, re.names.len);
         ok = sel started.ok;
@@ -167,6 +172,7 @@ pub fun dnit(re: *Regex) {
     program.dnit(?re.prog);
     program.dnit(?re.rev);
     onepass.dnit(?re.onepass);
+    shape.dnit(?re.shape);
     vector.dnit[u8](?re.names);
     vector.dnit[usize](?re.offsets);
 }
@@ -296,15 +302,35 @@ tag Bounds: u8 {
 }
 
 # the leftmost match at or after from, forward to where it ends, then backward
-# to the earliest position it can begin
+# to the earliest position it can begin, unless every match has one length
 fun bounds(re: *Regex, c: *Cache, text: View, from: usize) Bounds {
     val end: dfa.Outcome = dfa.forward(?c.fwd, ?re.prog, text, from, false);
     if (sel end.none) { ret Bounds.none{}; }
     if (sel end.found) {
+        if (re.shape.length != shape.NONE) { ret Bounds.found{Match{start: end.found - re.shape.length, end: end.found}}; }
         val begin: dfa.Outcome = dfa.backward(?c.bwd, ?re.rev, text, from, end.found);
         if (sel begin.found) { ret Bounds.found{Match{start: begin.found, end: end.found}}; }
     }
     ret Bounds.gave_up{};
+}
+
+# how searches with a Regex find a match's bounds and its groups, for a debug dump
+#
+# the bounds come from the forward dfa alone when every match has one length,
+# else from the forward and backward dfas. the groups come from fixed offsets
+# from the bounds when the shape fixes every slot, else from the one-pass
+# engine, else from the backtracker or the pike vm over the bounds.
+# ---
+# re:  the Regex
+# ret: the plan, as "bounds: <how>; groups: <how>"
+pub fun plan(re: *Regex) str {
+    val fixed: bool = re.shape.length != shape.NONE;
+    if (fixed && re.shape.derived) { ret "bounds: forward dfa, fixed length; groups: offsets from the bounds"; }
+    if (fixed && re.onepass.ready) { ret "bounds: forward dfa, fixed length; groups: one-pass"; }
+    if (fixed)                     { ret "bounds: forward dfa, fixed length; groups: backtracker or pike vm"; }
+    if (re.shape.derived)          { ret "bounds: forward and backward dfas; groups: offsets from the bounds"; }
+    if (re.onepass.ready)          { ret "bounds: forward and backward dfas; groups: one-pass"; }
+    ret "bounds: forward and backward dfas; groups: backtracker or pike vm";
 }
 
 # whether the Regex matches anywhere in a text
@@ -361,6 +387,14 @@ pub fun captures(re: *Regex, c: *Cache, text: View, from: usize, slots: *usize) 
         # and it ends where they found, so neither need read past that
         val start: usize = b.found.start;
         val end:   usize = b.found.end;
+        if (re.shape.derived) {
+            var k: usize = 0;
+            for (k < slot_count(re)) {
+                slots[k] = shape.slot_at(?re.shape, k, start, end);
+                k        = k + 1;
+            }
+            ret true;
+        }
         if (re.onepass.ready)                   { ret onepass.search(?re.prog, ?re.onepass, ?c.one, text, start, re.longest, slot_count(re), slots); }
         if (backtrack.fits(?c.bt, end - start)) { ret backtrack.search_within(?re.prog, ?c.bt, text, start, end, true, re.longest, slot_count(re), slots); }
         ret pikevm.search_within(?re.prog, ?c.vm, text, start, end, true, re.longest, slot_count(re), slots);
@@ -525,6 +559,128 @@ test find__anchors_and_boundaries {
     # $ without (?m) is only the end of the text, not before a final newline
     if (!f.ok || !misses(?f, "ab\n", 0)) { ret 7; }
     if (!close(?f))                      { ret 8; }
+    ret 0;
+}
+
+test find__start_decided_by_the_byte_before_from {
+    var o: Options;
+    var f: Fixture;
+    open(?f, "\\bfoo|oo", o);
+    # the answer kept for a non-word byte behind from must not serve a word byte
+    if (!f.ok || !finds(?f, "-foo", 1, 1, 4)) { ret 1; }
+    if (!finds(?f, "afoo", 1, 2, 4))          { ret 2; }
+    if (!finds(?f, "\nfoo", 1, 1, 4))         { ret 3; }
+    if (!close(?f))                           { ret 4; }
+    ret 0;
+}
+
+# whether a pattern compiles to the given plan
+#[testing]
+fun plans(pattern: str, want: str) bool {
+    var o: Options;
+    var f: Fixture;
+    open(?f, pattern, o);
+    if (!f.ok) { ret false; }
+    val same: bool = str_equals(plan(?f.re), want);
+    ret close(?f) && same;
+}
+
+# patterns whose groups the shape may fix, and some it must not
+#[testing]
+val CORPUS: [30]str = [30]str{
+    "{{(.*?)}}", "{{ *(\\w+) *}}", "(\\w+)@(\\w+)\\.com", "key=(\\d+);", "(a|b)c", "(?:x(y))+", "((a)b)",
+    "(a*)b(c*)", "\\b(\\w+)\\s(\\w+)\\b", "(.)(.)", "(?m)^(\\d+)-(\\d+)$", "(?i)(get) (/\\S+)",
+    "(\\x{e9}+)(.)", "([^\"]*)\"", "x(?:(a)|b)y", "(a){2}", "()", "(a?)(b?)", "(?U)<(.+)>", "(ab|a)(c)",
+    " [5][0-9]{2} | [4][0-9]{2} ", "(?i)bot|crawler|scanner|spider", "\\d+\\.\\d+\\.\\d+\\.35",
+    "password=([^&\\s\"]+)", "token=([^&\\s\"]+)|api[_-]?key=([^&\\s\"]+)", "session[_-]?id=([^&\\s\"]+)",
+    "\\[(\\d+)/(\\w+)/(\\d+):1[3-7]:\\d+:\\d+ ([+\\-]\\d+)\\]", "(\\w)(\\w)?", "(?s)a(.*)b", "(x)(y)(z)|(xy)(z)"
+};
+
+# bytes the corpus text is drawn from, some multi-byte
+#[testing]
+val PIECES: [24]str = [24]str{
+    "a", "b", "c", "x", "y", "z", "ab", "{{", "}}", " ", "\n", "=", ";", "@", ".com", "key=12;", "get /x ",
+    "\xC3\xA9", "<p>", "\"", "4", "35", "password=s3cret&", "[10/Oct/2023:14:01:02 +0000]"
+};
+
+test captures__shape_matches_the_engines_on_a_corpus {
+    var src: heap.Source;
+    var h:   heap.Heap;
+    var a:   A.Allocator;
+    heap.native_source(?src);
+    heap.init(?h, ?src, 0);
+    heap.allocator(?a, ?h);
+    var body: Vector[u8] = vector.init[u8](?a);
+    var seed: u64        = 0x9e3779b97f4a7c15;
+    var n:    usize      = 0;
+    for (n < 4000) {
+        seed = seed ^ (seed << 13);
+        seed = seed ^ (seed >> 7);
+        seed = seed ^ (seed << 17);
+        val piece: str   = PIECES[((seed >> 32) % 24)::usize];
+        var k:     usize = 0;
+        for (piece[k] != 0) {
+            put(?body, piece[k]);
+            k = k + 1;
+        }
+        n = n + 1;
+    }
+    val all:     View  = view(body.data, body.len);
+    var checked: usize = 0;
+    var fixed:   usize = 0;
+    var p:       usize = 0;
+    for (p < 30) {
+        var o: Options;
+        o.longest = false;
+        var round: usize = 0;
+        for (round < 2) {
+            val made: res[Regex, Error] = compile_with(?a, text(CORPUS[p]), o);
+            if (sel made.err) { ret 1; }
+            var re: Regex             = made.ok;
+            val c:  res[Cache, Error] = cache(?a, ?re);
+            if (sel c.err) { ret 2; }
+            var cc: Cache = c.ok;
+            if (re.shape.derived && slot_count(?re) > 2) { fixed = fixed + 1; }
+            val count: usize = slot_count(?re);
+            var from:  usize = 0;
+            for (from <= all.len) {
+                var mine:   [16]usize;
+                var theirs: [16]usize;
+                val got:    bool = captures(?re, ?cc, all, from, ?mine[0]);
+                val want:   bool = captures_by_engines(?re, ?cc, all, from, ?theirs[0]);
+                if (got != want) { ret 3; }
+                if (!got)        { brk; }
+                var k: usize = 0;
+                for (k < count) {
+                    if (mine[k] != theirs[k]) {
+                        show("  pattern: ", text(CORPUS[p]));
+                        ret 4;
+                    }
+                    k = k + 1;
+                }
+                checked = checked + 1;
+                if (mine[1] > from) { from = mine[1]; }
+                or                  { from = from + 1; }
+            }
+            cache_dnit(?cc);
+            dnit(?re);
+            o.longest = true;
+            round     = round + 1;
+        }
+        p = p + 1;
+    }
+    vector.dnit[u8](?body);
+    print.eprintlnf("{} captures compared, {} patterns with every group fixed", checked, fixed);
+    if (checked < 1000 || fixed < 10) { ret 5; }
+    ret 0;
+}
+
+test plan__picks_the_fewest_passes {
+    if (!plans("{{(.*?)}}", "bounds: forward and backward dfas; groups: offsets from the bounds"))            { ret 1; }
+    if (!plans("id=(\\d{4})-(\\w\\w)", "bounds: forward dfa, fixed length; groups: offsets from the bounds")) { ret 2; }
+    if (!plans("(a)|bc", "bounds: forward and backward dfas; groups: one-pass"))                              { ret 3; }
+    if (!plans("(a+)(a+)", "bounds: forward and backward dfas; groups: backtracker or pike vm"))              { ret 4; }
+    if (!plans("(?i)get|post", "bounds: forward and backward dfas; groups: offsets from the bounds"))         { ret 5; }
     ret 0;
 }
 
@@ -755,7 +911,46 @@ rec Run {
     failures: usize;
     checks:   usize;
     onepass:  usize;
+    shaped:   usize;
     skipped:  usize;
+}
+
+# captures as the engines find them, the backward dfa and a third pass always run
+#[testing]
+fun captures_by_engines(re: *Regex, c: *Cache, text: View, from: usize, slots: *usize) bool {
+    val at:  usize       = aligned(text, from);
+    val end: dfa.Outcome = dfa.forward(?c.fwd, ?re.prog, text, at, false);
+    if (sel end.none) { ret false; }
+    if (sel end.found) {
+        val begin: dfa.Outcome = dfa.backward(?c.bwd, ?re.rev, text, at, end.found);
+        if (sel begin.found) { ret pikevm.search_within(?re.prog, ?c.vm, text, begin.found, end.found, true, re.longest, slot_count(re), slots); }
+    }
+    ret pikevm.search(?re.prog, ?c.vm, text, at, false, re.longest, slot_count(re), slots);
+}
+
+# check that a Regex whose shape fixes its length or slots gives what the engines give
+#[testing]
+fun shaped(r: *Run, re: *Regex, c: *Cache, text: View, mode: *u8) {
+    val count: usize = slot_count(re);
+    if ((!re.shape.derived && re.shape.length == shape.NONE) || count > 64) { ret; }
+    r.shaped = r.shaped + 1;
+    var mine:   [64]usize;
+    var theirs: [64]usize;
+    val got:    bool  = captures(re, c, text, 0, ?mine[0]);
+    val want:   bool  = captures_by_engines(re, c, text, 0, ?theirs[0]);
+    var same:   bool  = got == want;
+    var k:      usize = 0;
+    for (same && want && k < count) {
+        same = mine[k] == theirs[k];
+        k    = k + 1;
+    }
+    if (same) { ret; }
+    r.failures = r.failures + 1;
+    if (r.failures > REPORT) { ret; }
+    print.eprint("the shape disagrees with the engines in ");
+    print.eprintln(mode);
+    show("  pattern: ", view(r.pattern.data, r.pattern.len));
+    show("  text:    ", text);
 }
 
 #[testing]
@@ -1060,6 +1255,7 @@ test conformance__re2_search {
                 if (k == line.len || line.data[k] == ';') {
                     check(?r, ?four.re[field], ?four.c[field], t, view(?line.data[from], k - from), modes[field]);
                     agrees(?r, ?four.re[field], ?four.c[field], t, modes[field]);
+                    shaped(?r, ?four.re[field], ?four.c[field], t, modes[field]);
                     field = field + 1;
                     from  = k + 1;
                 }
@@ -1069,9 +1265,10 @@ test conformance__re2_search {
         text = text + 1;
     }
     if (four.ok) { release_four(?four); }
-    print.eprintlnf("{} checks, {} one-pass agreements, {} failures, {} patterns skipped", r.checks, r.onepass, r.failures, r.skipped);
+    print.eprintlnf("{} checks, {} one-pass agreements, {} shape agreements, {} failures, {} patterns skipped", r.checks, r.onepass, r.shaped, r.failures, r.skipped);
     if (r.failures > 0)   { ret 1; }
     if (r.checks < 1000)  { ret 2; }
     if (r.onepass < 1000) { ret 3; }
+    if (r.shaped < 1000)  { ret 4; }
     ret 0;
 }
