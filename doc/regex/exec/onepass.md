@@ -24,27 +24,28 @@ Source: [`src/exec/onepass.mach`](../../../src/exec/onepass.mach)
 | [`OnePass`](#onepass) | `rec` | a program's one-pass table |
 | [`Cache`](#cache) | `rec` | the scratch of a search, sized for one program |
 
-| On `OnePass` | |
+| Functions | |
 | :--- | :--- |
 | [`init`](#init) | an empty table drawing on an allocator |
 | [`dnit`](#dnit) | release a table |
 | [`build`](#build) | decide whether a program is one-pass and, when it is, build its table |
-| [`search`](#search) | search a text for a match beginning exactly at start |
-
-| On `Cache` | |
-| :--- | :--- |
 | [`cache`](#cache-1) | make the scratch for searching a program |
 | [`cache_dnit`](#cache_dnit) | release a cache's scratch |
-
-| Constants | |
-| :--- | :--- |
-| [`NONE`](#constants) | a capture slot no thread has set |
-| [`MAX_SLOTS`](#constants) | the most capture slots a one-pass program has, one bit each in an Entry |
-| [`MAX_BYTES`](#constants) | the most bytes a table takes before the program is left to the pike vm |
+| [`search`](#search) | search a text for a match beginning exactly at start |
 
 ---
 
-## Entry
+## Constants
+
+| Name | Type | Value | |
+| :--- | :--- | :--- | :--- |
+| `NONE` | `usize` | `0xFFFFFFFFFFFFFFFF` | a capture slot no thread has set |
+| `MAX_SLOTS` | `u32` | `64` | the most capture slots a one-pass program has, one bit each in an Entry |
+| `MAX_BYTES` | `usize` | `1 << 20` | the most bytes a table takes before the program is left to the pike vm |
+
+## Types
+
+### Entry
 
 ```mach
 pub rec Entry {
@@ -64,7 +65,7 @@ what a state does on one byte class, or on reaching the match
 | `after` | `bool` | the match is preferred to this byte, so leftmost-first stops at it |
 | `saves` | `u64` | the capture slots recorded before the byte, one bit each |
 
-## OnePass
+### OnePass
 
 ```mach
 pub rec OnePass {
@@ -81,6 +82,24 @@ a program's one-pass table
 | `table` | `Vector[Entry]` | the rows, stride entries each, state 0 first |
 | `stride` | `usize` | the program's class count and one more for the match |
 | `ready` | `bool` | the program is one-pass and the table is built |
+
+### Cache
+
+```mach
+pub rec Cache {
+    thread: Vector[usize];
+    best:   Vector[usize];
+}
+```
+
+the scratch of a search, sized for one program
+
+| Field | Type | |
+| :--- | :--- | :--- |
+| `thread` | `Vector[usize]` | the slots of the one thread |
+| `best` | `Vector[usize]` | the slots of the best match so far |
+
+## Functions
 
 ### init
 
@@ -125,46 +144,6 @@ than MAX_BYTES, is left to the pike vm like one that is not one-pass.
 | `op` | a table made by init for the program, ready when this gives true |
 | **returns** | whether the table is built, or the memory error |
 
-### search
-
-```mach
-pub fun search(p: *Prog, op: *OnePass, c: *Cache, text: View, start: usize, longest: bool, active: usize, out: *usize) bool
-```
-
-search a text for a match beginning exactly at start
-
-gives what pikevm.search gives anchored at start with the same arguments:
-the match's slots in out, the first active of them, with NONE for a group
-that took no part.
-
-| Parameter | |
-| :--- | :--- |
-| `p` | the program |
-| `op` | its table, ready |
-| `c` | scratch sized for the program |
-| `text` | the text |
-| `start` | where the match must begin |
-| `longest` | leftmost-longest rather than leftmost-first |
-| `active` | how many slots to record, at least 2 and at most the program's |
-| `out` | where the slots of the match go, active of them |
-| **returns** | whether there is a match |
-
-## Cache
-
-```mach
-pub rec Cache {
-    thread: Vector[usize];
-    best:   Vector[usize];
-}
-```
-
-the scratch of a search, sized for one program
-
-| Field | Type | |
-| :--- | :--- | :--- |
-| `thread` | `Vector[usize]` | the slots of the one thread |
-| `best` | `Vector[usize]` | the slots of the best match so far |
-
 ### cache
 
 ```mach
@@ -192,11 +171,27 @@ release a cache's scratch
 | :--- | :--- |
 | `c` | the cache |
 
-## Constants
+### search
 
-| Name | Type | Value | |
-| :--- | :--- | :--- | :--- |
-| `NONE` | `usize` | `0xFFFFFFFFFFFFFFFF` | a capture slot no thread has set |
-| `MAX_SLOTS` | `u32` | `64` | the most capture slots a one-pass program has, one bit each in an Entry |
-| `MAX_BYTES` | `usize` | `1 << 20` | the most bytes a table takes before the program is left to the pike vm |
+```mach
+pub fun search(p: *Prog, op: *OnePass, c: *Cache, text: View, start: usize, longest: bool, active: usize, out: *usize) bool
+```
+
+search a text for a match beginning exactly at start
+
+gives what pikevm.search gives anchored at start with the same arguments:
+the match's slots in out, the first active of them, with NONE for a group
+that took no part.
+
+| Parameter | |
+| :--- | :--- |
+| `p` | the program |
+| `op` | its table, ready |
+| `c` | scratch sized for the program |
+| `text` | the text |
+| `start` | where the match must begin |
+| `longest` | leftmost-longest rather than leftmost-first |
+| `active` | how many slots to record, at least 2 and at most the program's |
+| `out` | where the slots of the match go, active of them |
+| **returns** | whether there is a match |
 

@@ -22,7 +22,7 @@ Source: [`src/exec/backtrack.mach`](../../../src/exec/backtrack.mach)
 | :--- | :--- | :--- |
 | [`Cache`](#cache) | `rec` | the scratch of a search, sized for one program |
 
-| On `Cache` | |
+| Functions | |
 | :--- | :--- |
 | [`fits`](#fits) | whether a search over a span fits the bitset and the stack |
 | [`init`](#init) | make the scratch for searching a program |
@@ -30,15 +30,19 @@ Source: [`src/exec/backtrack.mach`](../../../src/exec/backtrack.mach)
 | [`search`](#search) | search a text for the program's match, as the pike vm does |
 | [`search_within`](#search_within) | search a text for the program's match, reading no byte at or past limit |
 
-| Constants | |
-| :--- | :--- |
-| [`NONE`](#constants) | a capture slot no path has set |
-| [`CAPACITY`](#constants) | the most states, instructions times positions, a search may cover, as in RE2's bitstate |
-| [`STACK`](#constants) | the most frames a cache's stack holds, 128 KiB of them |
-
 ---
 
-## Cache
+## Constants
+
+| Name | Type | Value | |
+| :--- | :--- | :--- | :--- |
+| `NONE` | `usize` | `0xFFFFFFFFFFFFFFFF` | a capture slot no path has set |
+| `CAPACITY` | `usize` | `256 * 1024` | the most states, instructions times positions, a search may cover, as in RE2's bitstate |
+| `STACK` | `usize` | `16 * 1024` | the most frames a cache's stack holds, 128 KiB of them |
+
+## Types
+
+### Cache
 
 ```mach
 pub rec Cache {
@@ -61,6 +65,8 @@ the scratch of a search, sized for one program
 | `best` | `Vector[usize]` | the slots of the longest match so far |
 | `size` | `usize` | the program's instruction count it was sized for |
 | `positions` | `usize` | the most positions a search may cover, the span plus one |
+
+## Functions
 
 ### fits
 
@@ -150,12 +156,4 @@ search must fit: fits(c, limit - start).
 | `active` | how many slots to record, at least 2 and at most the program's |
 | `out` | where the slots of the match go, active of them |
 | **returns** | whether there is a match |
-
-## Constants
-
-| Name | Type | Value | |
-| :--- | :--- | :--- | :--- |
-| `NONE` | `usize` | `0xFFFFFFFFFFFFFFFF` | a capture slot no path has set |
-| `CAPACITY` | `usize` | `256 * 1024` | the most states, instructions times positions, a search may cover, as in RE2's bitstate |
-| `STACK` | `usize` | `16 * 1024` | the most frames a cache's stack holds, 128 KiB of them |
 
