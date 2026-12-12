@@ -2,18 +2,14 @@
 
 # regex.exec.prefix
 
-finding the next place a match could begin
-
-a search with no thread alive can skip ahead. when every match begins with
-the same literal bytes, it scans for the rarest of them sixteen bytes at a
-time and checks the rest around it. when every match begins with one of at
-most sixteen bytes, it compares sixteen bytes at a time with each of them.
+finding the next place a match could begin, by a fingerprint scanned a block at a time where the machine allows
 
 Source: [`src/exec/prefix.mach`](../../../src/exec/prefix.mach)
 
 | Functions | |
 | :--- | :--- |
 | [`skips`](#skips) | whether a search can skip ahead while no thread is alive |
+| [`prepare`](#prepare) | pick the scan this machine runs best |
 | [`candidate`](#candidate) | find the next position at or after from where a match could begin |
 
 ---
@@ -31,7 +27,19 @@ whether a search can skip ahead while no thread is alive
 | Parameter | |
 | :--- | :--- |
 | `p` | the program |
-| **returns** | whether it has a required prefix or a small set of first bytes |
+| **returns** | whether it has something to skip to |
+
+### prepare
+
+```mach
+pub fun prepare(p: *Prog)
+```
+
+pick the scan this machine runs best
+
+| Parameter | |
+| :--- | :--- |
+| `p` | the program, its fingerprint built |
 
 ### candidate
 

@@ -1,13 +1,7 @@
-# finding the next place a match could begin
-#
-# a search with no thread alive can skip ahead. when every match begins with
-# the same literal bytes, it scans for the rarest of them sixteen bytes at a
-# time and checks the rest around it. when every match begins with one of at
-# most sixteen bytes, it compares sixteen bytes at a time with each of them.
+# finding the next place a match could begin, by a fingerprint scanned a block at a time where the machine allows
 
 use A: std.allocator;
 use std.allocator.testing;
-use std.math.bits;
 use std.types.bool.bool;
 use std.types.bool.false;
 use std.types.bool.true;
@@ -19,121 +13,79 @@ use std.types.view.View;
 use std.types.view.view;
 
 use regex.compile;
+use regex.compile.literals;
 use regex.compile.program;
+use regex.compile.program.Fingerprint;
 use regex.compile.program.Prog;
+use regex.exec.prefix.vector;
 use regex.syntax;
-
-# the first position at or after from holding a byte, or the text's length
-fun scan(text: View, from: usize, b: u8) usize {
-    val needle: u8x16 = u8x16{b, b, b, b, b, b, b, b, b, b, b, b, b, b, b, b};
-    var at:     usize = from;
-    for (at + 16 <= text.len) {
-        val chunk: u8x16 = text.data[at, 16]::u8x16;
-        val hits:  u64x2 = (chunk == needle):~u64x2;
-        # lane 0 is the lowest byte, so the first hit is the lowest set byte
-        val low: u64 = hits[0];
-        if (low != 0) { ret at + (bits.ctz(low) / 8)::usize; }
-        val high: u64 = hits[1];
-        if (high != 0) { ret at + 8 + (bits.ctz(high) / 8)::usize; }
-        at = at + 16;
-    }
-    for (at < text.len && text.data[at] != b) { at = at + 1; }
-    ret at;
-}
 
 # whether a search can skip ahead while no thread is alive
 # ---
 # p:   the program
-# ret: whether it has a required prefix or a small set of first bytes
+# ret: whether it has something to skip to
 pub fun skips(p: *Prog) bool {
-    ret p.prefix_len > 0 || p.first_count > 0 || p.inner_len > 0;
+    ret !(sel p.skip.none);
 }
 
-# the first position at or after from holding any of two or three bytes, or the text's length
-#
-# unrolled, since a loop over the set costs a small set a fifth of its speed
-fun scan_few(text: View, from: usize, p: *Prog) usize {
-    val b0: u8 = p.firsts[0];
-    val b1: u8 = p.firsts[1];
-    var b2: u8 = p.firsts[1];
-    if (p.first_count == 3) { b2 = p.firsts[2]; }
-    val n0: u8x16 = u8x16{b0, b0, b0, b0, b0, b0, b0, b0, b0, b0, b0, b0, b0, b0, b0, b0};
-    val n1: u8x16 = u8x16{b1, b1, b1, b1, b1, b1, b1, b1, b1, b1, b1, b1, b1, b1, b1, b1};
-    val n2: u8x16 = u8x16{b2, b2, b2, b2, b2, b2, b2, b2, b2, b2, b2, b2, b2, b2, b2, b2};
-    var at: usize = from;
-    for (at + 16 <= text.len) {
-        val chunk: u8x16 = text.data[at, 16]::u8x16;
-        val hits:  u64x2 = ((chunk == n0) | (chunk == n1) | (chunk == n2)):~u64x2;
-        val low:   u64   = hits[0];
-        if (low != 0) { ret at + (bits.ctz(low) / 8)::usize; }
-        val high: u64 = hits[1];
-        if (high != 0) { ret at + 8 + (bits.ctz(high) / 8)::usize; }
-        at = at + 16;
-    }
-    for (at < text.len && text.data[at] != b0 && text.data[at] != b1 && text.data[at] != b2) { at = at + 1; }
-    ret at;
+# pick the scan this machine runs best
+# ---
+# p: the program, its fingerprint built
+pub fun prepare(p: *Prog) {
+    p.scan.lanes = vector.lanes();
 }
 
-# the first position at or after from holding any of the program's four to
-# sixteen first bytes, or the text's length
-fun scan_any(text: View, from: usize, p: *Prog) usize {
-    val n: usize = p.first_count::usize;
-    if (n <= 3) { ret scan_few(text, from, p); }
-    var needles: [16]u8x16;
-    var j:       usize = 0;
-    for (j < n) {
-        val b: u8 = p.firsts[j];
-        needles[j] = u8x16{b, b, b, b, b, b, b, b, b, b, b, b, b, b, b, b};
-        j          = j + 1;
+# the buckets whose bytes are at a position, which needs width bytes from it in the text
+#[inline("always")]
+fun fits(f: *Fingerprint, data: *u8, at: usize) u8 {
+    var bits: u8    = 0xFF;
+    var k:    usize = 0;
+    for (k < f.width::usize) {
+        val b: u8 = data[at + k];
+        bits = bits & f.masks[k * 32 + (b & 15)::usize] & f.masks[k * 32 + 16 + (b >> 4)::usize];
+        k    = k + 1;
     }
-    var at: usize = from;
-    for (at + 16 <= text.len) {
-        val chunk: u8x16 = text.data[at, 16]::u8x16;
-        var any:   u8x16 = chunk == needles[0];
-        j = 1;
-        for (j < n) {
-            any = any | (chunk == needles[j]);
-            j   = j + 1;
+    ret bits;
+}
+
+# whether n bytes are at a position of a text
+fun same(bytes: *u8, n: usize, text: View, at: usize) bool {
+    if (at + n > text.len) { ret false; }
+    var k: usize = 0;
+    for (k < n && text.data[at + k] == bytes[k]) { k = k + 1; }
+    ret k == n;
+}
+
+# whether a match could begin at start, where the fingerprint fit buckets bits,
+# and where it could, which for an inner literal is the start of its line
+fun check(p: *Prog, text: View, from: usize, start: usize, bits: u8, at: *usize) bool {
+    if (sel p.skip.prefix) {
+        @at = start;
+        ret same(?p.prefix[0], p.prefix_len::usize, text, start);
+    }
+    if (sel p.skip.needles) {
+        var n: usize = 0;
+        for (n < p.needles.len) {
+            if (((bits >> (n % 8)::u8) & 1) != 0 && literals.needle_at(?p.needles.data[n], text.data, text.len, start)) {
+                @at = start;
+                ret true;
+            }
+            n = n + 1;
         }
-        val hits: u64x2 = any:~u64x2;
-        val low:  u64   = hits[0];
-        if (low != 0) { ret at + (bits.ctz(low) / 8)::usize; }
-        val high: u64 = hits[1];
-        if (high != 0) { ret at + 8 + (bits.ctz(high) / 8)::usize; }
-        at = at + 16;
+        ret false;
     }
-    for (at < text.len) {
-        j = 0;
-        for (j < n && text.data[at] != p.firsts[j]) { j = j + 1; }
-        if (j < n) { ret at; }
-        at = at + 1;
+    if (sel p.skip.firsts) {
+        var k: u32 = 0;
+        for (k < p.first_count && p.firsts[k] != text.data[start]) { k = k + 1; }
+        @at = start;
+        ret k < p.first_count;
     }
-    ret at;
-}
-
-# find the first position at or after from where a literal of n bytes begins,
-# scanning for its rarest byte
-fun find(needle: *u8, n: usize, text: View, from: usize, at: *usize) bool {
-    var rare: usize = 0;
-    var k:    usize = 1;
-    for (k < n) {
-        if (program.RANK[needle[k]] < program.RANK[needle[rare]]) { rare = k; }
-        k = k + 1;
-    }
-    var here: usize = from;
-    for (here + n <= text.len) {
-        val hit: usize = scan(text, here + rare, needle[rare]);
-        if (hit - rare + n > text.len) { ret false; }
-        val start: usize = hit - rare;
-        k = 0;
-        for (k < n && text.data[start + k] == needle[k]) { k = k + 1; }
-        if (k == n) {
-            @at = start;
-            ret true;
-        }
-        here = start + 1;
-    }
-    ret false;
+    # no match spans a line, so none begins before the line of the literal's next occurrence
+    if (!same(?p.inner[0], p.inner_len::usize, text, start)) { ret false; }
+    var line: usize = start;
+    for (line > from && text.data[line - 1] != '\n') { line = line - 1; }
+    @at = line;
+    ret true;
 }
 
 # find the next position at or after from where a match could begin
@@ -144,21 +96,23 @@ fun find(needle: *u8, n: usize, text: View, from: usize, at: *usize) bool {
 # at:   where a match could begin, when there is such a place
 # ret:  whether there is one
 pub fun candidate(p: *Prog, text: View, from: usize, at: *usize) bool {
-    if (p.prefix_len > 0) { ret find(?p.prefix[0], p.prefix_len::usize, text, from, at); }
-    if (p.first_count == 0) {
-        # no match spans a line, so none begins before the line of the literal's next occurrence
-        var hit: usize = 0;
-        if (!find(?p.inner[0], p.inner_len::usize, text, from, ?hit)) { ret false; }
-        for (hit > from && text.data[hit - 1] != '\n') { hit = hit - 1; }
-        @at = hit;
-        ret true;
+    val f:     *Fingerprint = ?p.scan;
+    val width: usize        = f.width::usize;
+    if (text.len < width) { ret false; }
+    val last: usize = text.len - width;
+    var h:    usize = from + f.offset::usize;
+    for (h <= last) {
+        h = vector.skip(f, text.data, text.len, h);
+        var bits: u8 = fits(f, text.data, h);
+        for (bits == 0 && h < last) {
+            h    = h + 1;
+            bits = fits(f, text.data, h);
+        }
+        if (bits == 0)                                           { ret false; }
+        if (check(p, text, from, h - f.offset::usize, bits, at)) { ret true; }
+        h = h + 1;
     }
-    var here: usize = 0;
-    if (p.first_count == 1) { here = scan(text, from, p.firsts[0]); }
-    or                      { here = scan_any(text, from, p); }
-    if (here >= text.len)   { ret false; }
-    @at = here;
-    ret true;
+    ret false;
 }
 
 # where the next candidate is for a pattern in a text, from a position, or the text's length for none
@@ -174,6 +128,7 @@ fun next_in(pattern: str, text: str, from: usize) usize {
         var p: res[Prog, syntax.Error] = compile.compile(a, ?tree.ok);
         if (sel p.ok) {
             var at: usize = 0;
+            prepare(?p.ok);
             if (skips(?p.ok) && candidate(?p.ok, view(text, str_len(text)), from, ?at)) { found = at; }
             program.dnit(?p.ok);
         }
@@ -193,19 +148,19 @@ test candidate__rarest_prefix_byte {
 }
 
 test candidate__any_of_the_first_bytes {
-    # past the first sixteen bytes, and in the tail shorter than sixteen
-    val text: str = "xxxxxxxxxxxxxxxxxxxxs xx Sherlock";
-    if (next_in("(?i)sherlock", text, 0) != 20)            { ret 1; }
-    if (next_in("(?i)sherlock", text, 21) != 25)           { ret 2; }
-    if (next_in("a|bc|c", "xxxxcxxxxxxxxxxxxxb", 0) != 4)  { ret 3; }
-    if (next_in("a|bc|c", "xxxxcxxxxxxxxxxxxxb", 5) != 18) { ret 4; }
+    if (next_in("a|bc|c", "xxxxcxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxb", 0) != 4)  { ret 1; }
+    if (next_in("a|bc|c", "xxxxcxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxb", 5) != 45) { ret 2; }
+    if (next_in("a|bc|c", "xxxxcxxxxxxxxxxxxxb", 0) != 4)                             { ret 3; }
+    if (next_in("a|bc|c", "xxxxcxxxxxxxxxxxxxb", 5) != 18)                            { ret 4; }
     ret 0;
 }
 
 test candidate__many_first_bytes {
     val holmes: str = "Sherlock Holmes|John Watson|Irene Adler|Inspector Lestrade|Professor Moriarty";
-    if (next_in(holmes, "xxxxxxxxxxxxxxxxxxxxJohn Irene", 0) != 20)  { ret 1; }
-    if (next_in(holmes, "xxxxxxxxxxxxxxxxxxxxJohn Irene", 21) != 25) { ret 2; }
+    # the names are needles, so a first byte alone is no candidate
+    val names: str = "xxxxxxxxxxxxxxxxxxxxJohn John Watson Irene Adler";
+    if (next_in(holmes, names, 0) != 25)  { ret 1; }
+    if (next_in(holmes, names, 26) != 37) { ret 2; }
     # the last byte of the first chunk, in the second chunk, and in the tail
     val sixteen: str = "A|B|C|D|E|F|G|H|I|J|K|L|M|N|O|P";
     val text:    str = "xxxxxxxxxxxxxxxKxPxxxxxxxxxxxxxxxA";
@@ -223,5 +178,85 @@ test candidate__line_of_the_inner_literal {
     if (next_in(".*.*=.*", "abc\nxyz=q\n=", 6) != 6)  { ret 2; }
     if (next_in(".*.*=.*", "abc\nxyz=q\n=", 9) != 10) { ret 3; }
     if (next_in(".*.*=.*", "abc\nxyz", 0) != 7)       { ret 4; }
+    ret 0;
+}
+
+# patterns skipping each way, with needles forked by folding, a prefix
+# fingerprint away from its first byte, and an inner literal
+#[testing]
+val SCAN_PATTERNS: [8]str = [8]str{
+    "(?i)get|post|put", "(?i)sky|kelvin", "POST [^ ]* HTTP", "a|bc|c", ".*.*=.*", "\\d+\\.35", " [5][0-9]{2} | [4][0-9]{2} ",
+    "(?i)bot|crawler|scanner|spider|indexing|crawl|robot|spider"
+};
+
+#[testing]
+val SCAN_PIECES: [20]str = [20]str{
+    "x", "xxxxxxxxxxxxxxx", "get", "GeT", "pOsT", "po\xC5\xBFt", "sky", "\xE2\x84\xAAelvin", "POST /a HTTP", "POST",
+    " 5", " 503 ", "=", ".35", "\n", "c", "bc", "SpIdEr", "crawl", "ab"
+};
+
+test candidate__vector_scans_agree_with_the_scalar_check {
+    var t: testing.Testing;
+    testing.init(?t);
+    val a:     *A.Allocator = testing.allocator_of(?t);
+    var most:  u32          = vector.lanes();
+    var buf:   [512]u8;
+    var seed:  u64          = 0x2545f4914f6cdd1d;
+    var found: usize        = 0;
+    var q:     usize        = 0;
+    for (q < 8) {
+        var flags: syntax.Flags;
+        val src:   str                           = SCAN_PATTERNS[q];
+        var tree:  res[syntax.Ast, syntax.Error] = syntax.parse(a, view(src, str_len(src)), flags, false);
+        if (sel tree.err) { ret 1; }
+        var made: res[Prog, syntax.Error] = compile.compile(a, ?tree.ok);
+        if (sel made.err) { ret 2; }
+        var p: Prog = made.ok;
+        if (!skips(?p)) { ret 3; }
+        var round: usize = 0;
+        for (round < 64) {
+            var len:    usize = 0;
+            var pieces: usize = 0;
+            seed = seed ^ (seed << 13);
+            seed = seed ^ (seed >> 7);
+            seed = seed ^ (seed << 17);
+            val want: usize = (seed >> 40)::usize % 40;
+            for (pieces < want) {
+                seed = seed ^ (seed << 13);
+                seed = seed ^ (seed >> 7);
+                seed = seed ^ (seed << 17);
+                val piece: str   = SCAN_PIECES[((seed >> 32) % 20)::usize];
+                var k:     usize = 0;
+                for (piece[k] != 0 && len < 512) {
+                    buf[len] = piece[k];
+                    len      = len + 1;
+                    k        = k + 1;
+                }
+                pieces = pieces + 1;
+            }
+            val text: View  = view(?buf[0], len);
+            var from: usize = 0;
+            for (from <= len) {
+                p.scan.lanes = 0;
+                var at:  usize = 0;
+                val hit: bool  = candidate(?p, text, from, ?at);
+                if (hit) { found = found + 1; }
+                var lanes: u32 = 16;
+                for (lanes <= most) {
+                    p.scan.lanes = lanes;
+                    var other: usize = 0;
+                    if (candidate(?p, text, from, ?other) != hit || (hit && other != at)) { ret 4; }
+                    lanes = lanes * 2;
+                }
+                from = from + 1;
+            }
+            round = round + 1;
+        }
+        program.dnit(?p);
+        syntax.dnit(?tree.ok);
+        q = q + 1;
+    }
+    testing.dnit(?t);
+    if (found < 1000) { ret 5; }
     ret 0;
 }

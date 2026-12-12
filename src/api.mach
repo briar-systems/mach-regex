@@ -29,6 +29,7 @@ use regex.exec.backtrack;
 use regex.exec.dfa;
 use regex.exec.onepass;
 use regex.exec.pikevm;
+use regex.exec.prefix;
 use regex.exec.shape;
 use regex.syntax;
 fwd regex.syntax.Error;
@@ -139,6 +140,7 @@ pub fun compile_with(a: *A.Allocator, pattern: View, o: Options) res[Regex, Erro
     var re:     Regex              = Regex{a: a, prog: p.ok, rev: r.ok, names: vector.init[u8](a), offsets: vector.init[usize](a), longest: o.longest, onepass: onepass.init(a), shape: shape.init(a)};
     val built:  res[bool, A.Error] = onepass.build(a, ?re.prog, ?re.onepass);
     val shaped: res[bool, A.Error] = shape.build(a, ?re.prog, ?re.shape);
+    prefix.prepare(?re.prog);
     # names borrow the pattern, so the Regex keeps its own copy
     var g:  usize = 0;
     var ok: bool  = sel built.ok && sel shaped.ok;
@@ -314,7 +316,20 @@ fun bounds(re: *Regex, c: *Cache, text: View, from: usize) Bounds {
     ret Bounds.gave_up{};
 }
 
-# how searches with a Regex find a match's bounds and its groups, for a debug dump
+# how searches with a Regex run, for a debug dump
+# ---
+# bounds: how a match's bounds are found
+# groups: how its groups are found
+# skip:   what a search with no thread alive skips ahead to
+# scan:   how it scans for that
+pub rec Plan {
+    bounds: str;
+    groups: str;
+    skip:   str;
+    scan:   str;
+}
+
+# how searches with a Regex run
 #
 # the bounds come from the forward dfa alone when every match has one length,
 # else from the forward and backward dfas. the groups come from fixed offsets
@@ -322,15 +337,27 @@ fun bounds(re: *Regex, c: *Cache, text: View, from: usize) Bounds {
 # engine, else from the backtracker or the pike vm over the bounds.
 # ---
 # re:  the Regex
-# ret: the plan, as "bounds: <how>; groups: <how>"
-pub fun plan(re: *Regex) str {
-    val fixed: bool = re.shape.length != shape.NONE;
-    if (fixed && re.shape.derived) { ret "bounds: forward dfa, fixed length; groups: offsets from the bounds"; }
-    if (fixed && re.onepass.ready) { ret "bounds: forward dfa, fixed length; groups: one-pass"; }
-    if (fixed)                     { ret "bounds: forward dfa, fixed length; groups: backtracker or pike vm"; }
-    if (re.shape.derived)          { ret "bounds: forward and backward dfas; groups: offsets from the bounds"; }
-    if (re.onepass.ready)          { ret "bounds: forward and backward dfas; groups: one-pass"; }
-    ret "bounds: forward and backward dfas; groups: backtracker or pike vm";
+# ret: the plan
+pub fun plan(re: *Regex) Plan {
+    var out: Plan = Plan{bounds: "forward and backward dfas", groups: "backtracker or pike vm", skip: "none", scan: "none"};
+    if (re.shape.length != shape.NONE) { out.bounds = "forward dfa, fixed length"; }
+    if (re.shape.derived) {
+        out.groups = "offsets from the bounds";
+    }
+    or (re.onepass.ready) {
+        out.groups = "one-pass";
+    }
+    val p: *Prog = ?re.prog;
+    if (sel p.skip.prefix)  { out.skip = "prefix literal"; }
+    if (sel p.skip.needles) { out.skip = "literal set"; }
+    if (sel p.skip.firsts)  { out.skip = "first bytes"; }
+    if (sel p.skip.inner)   { out.skip = "line of an inner literal"; }
+    if (prefix.skips(p)) {
+        out.scan = "a byte at a time";
+        if (p.scan.lanes == 16) { out.scan = "16 bytes at a time"; }
+        if (p.scan.lanes == 32) { out.scan = "32 bytes at a time"; }
+    }
+    ret out;
 }
 
 # whether the Regex matches anywhere in a text
@@ -576,31 +603,34 @@ test find__start_decided_by_the_byte_before_from {
 
 # whether a pattern compiles to the given plan
 #[testing]
-fun plans(pattern: str, want: str) bool {
+fun plans(pattern: str, bounds: str, groups: str, skip: str) bool {
     var o: Options;
     var f: Fixture;
     open(?f, pattern, o);
     if (!f.ok) { ret false; }
-    val same: bool = str_equals(plan(?f.re), want);
+    val got:  Plan = plan(?f.re);
+    val same: bool = str_equals(got.bounds, bounds) && str_equals(got.groups, groups) && str_equals(got.skip, skip);
     ret close(?f) && same;
 }
 
 # patterns whose groups the shape may fix, and some it must not
 #[testing]
-val CORPUS: [30]str = [30]str{
+val CORPUS: [35]str = [35]str{
     "{{(.*?)}}", "{{ *(\\w+) *}}", "(\\w+)@(\\w+)\\.com", "key=(\\d+);", "(a|b)c", "(?:x(y))+", "((a)b)",
     "(a*)b(c*)", "\\b(\\w+)\\s(\\w+)\\b", "(.)(.)", "(?m)^(\\d+)-(\\d+)$", "(?i)(get) (/\\S+)",
     "(\\x{e9}+)(.)", "([^\"]*)\"", "x(?:(a)|b)y", "(a){2}", "()", "(a?)(b?)", "(?U)<(.+)>", "(ab|a)(c)",
     " [5][0-9]{2} | [4][0-9]{2} ", "(?i)bot|crawler|scanner|spider", "\\d+\\.\\d+\\.\\d+\\.35",
     "password=([^&\\s\"]+)", "token=([^&\\s\"]+)|api[_-]?key=([^&\\s\"]+)", "session[_-]?id=([^&\\s\"]+)",
-    "\\[(\\d+)/(\\w+)/(\\d+):1[3-7]:\\d+:\\d+ ([+\\-]\\d+)\\]", "(\\w)(\\w)?", "(?s)a(.*)b", "(x)(y)(z)|(xy)(z)"
+    "\\[(\\d+)/(\\w+)/(\\d+):1[3-7]:\\d+:\\d+ ([+\\-]\\d+)\\]", "(\\w)(\\w)?", "(?s)a(.*)b", "(x)(y)(z)|(xy)(z)",
+    "(?i)get|post|put", "(?i)etc/passwd|wp-admin|\\.\\./", "(?i)/login|/signin", "(?i)(sk)y|kelvin", "x\\by\\b|\\bab"
 };
 
 # bytes the corpus text is drawn from, some multi-byte
 #[testing]
-val PIECES: [24]str = [24]str{
+val PIECES: [34]str = [34]str{
     "a", "b", "c", "x", "y", "z", "ab", "{{", "}}", " ", "\n", "=", ";", "@", ".com", "key=12;", "get /x ",
-    "\xC3\xA9", "<p>", "\"", "4", "35", "password=s3cret&", "[10/Oct/2023:14:01:02 +0000]"
+    "\xC3\xA9", "<p>", "\"", "4", "35", "password=s3cret&", "[10/Oct/2023:14:01:02 +0000]",
+    "GET", "Post", "\xC5\xBF", "\xE2\x84\xAA", "SPIDER", "/LogIn", "../", " 503 ", "wp-Admin", "puT"
 };
 
 test captures__shape_matches_the_engines_on_a_corpus {
@@ -617,7 +647,7 @@ test captures__shape_matches_the_engines_on_a_corpus {
         seed = seed ^ (seed << 13);
         seed = seed ^ (seed >> 7);
         seed = seed ^ (seed << 17);
-        val piece: str   = PIECES[((seed >> 32) % 24)::usize];
+        val piece: str   = PIECES[((seed >> 32) % 34)::usize];
         var k:     usize = 0;
         for (piece[k] != 0) {
             put(?body, piece[k]);
@@ -629,7 +659,7 @@ test captures__shape_matches_the_engines_on_a_corpus {
     var checked: usize = 0;
     var fixed:   usize = 0;
     var p:       usize = 0;
-    for (p < 30) {
+    for (p < 35) {
         var o: Options;
         o.longest = false;
         var round: usize = 0;
@@ -647,7 +677,11 @@ test captures__shape_matches_the_engines_on_a_corpus {
                 var mine:   [16]usize;
                 var theirs: [16]usize;
                 val got:    bool = captures(?re, ?cc, all, from, ?mine[0]);
-                val want:   bool = pikevm.search(?re.prog, ?cc.vm, all, aligned(all, from), false, re.longest, count, ?theirs[0]);
+                # the reference tries every start, skipping none
+                val skip: program.Skip = re.prog.skip;
+                re.prog.skip = program.Skip.none{};
+                val want: bool = pikevm.search(?re.prog, ?cc.vm, all, aligned(all, from), false, re.longest, count, ?theirs[0]);
+                re.prog.skip = skip;
                 if (got != want) { ret 3; }
                 if (!got)        { brk; }
                 var k: usize = 0;
@@ -676,11 +710,51 @@ test captures__shape_matches_the_engines_on_a_corpus {
 }
 
 test plan__picks_the_fewest_passes {
-    if (!plans("{{(.*?)}}", "bounds: forward and backward dfas; groups: offsets from the bounds"))            { ret 1; }
-    if (!plans("id=(\\d{4})-(\\w\\w)", "bounds: forward dfa, fixed length; groups: offsets from the bounds")) { ret 2; }
-    if (!plans("(a)|bc", "bounds: forward and backward dfas; groups: one-pass"))                              { ret 3; }
-    if (!plans("(a+)(a+)", "bounds: forward and backward dfas; groups: backtracker or pike vm"))              { ret 4; }
-    if (!plans("(?i)get|post", "bounds: forward and backward dfas; groups: offsets from the bounds"))         { ret 5; }
+    val both:  str = "forward and backward dfas";
+    val fixed: str = "forward dfa, fixed length";
+    val shape: str = "offsets from the bounds";
+    if (!plans("{{(.*?)}}", both, shape, "prefix literal"))                   { ret 1; }
+    if (!plans("id=(\\d{4})-(\\w\\w)", fixed, shape, "prefix literal"))       { ret 2; }
+    if (!plans("(a)|bc", both, "one-pass", "first bytes"))                    { ret 3; }
+    if (!plans("(a+)(a+)", both, "backtracker or pike vm", "prefix literal")) { ret 4; }
+    if (!plans("(?i)get|post", both, shape, "literal set"))                   { ret 5; }
+    if (!plans("[a-z]+=\\d", both, shape, "line of an inner literal"))        { ret 6; }
+    if (!plans("\\w+", both, shape, "none"))                                  { ret 7; }
+    ret 0;
+}
+
+# the LogParser benchmark's patterns, each with what its search skips to
+#[testing]
+val LOG_PATTERNS: [13]str = [13]str{
+    " [5][0-9]{2} | [4][0-9]{2} ", "(?i)bot|crawler|scanner|spider|indexing|crawl|robot|spider",
+    "(?i)etc/passwd|wp-admin|\\.\\./", "\\d+\\.\\d+\\.\\d+\\.35", "/api/[^ \" ]+", "POST [^ ]* HTTP",
+    "(?i)/login|/signin", "(?i)get|post|put", "[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}",
+    "password=[^&\\s\"]+", "token=[^&\\s\"]+|api[_-]?key=[^&\\s\"]+", "session[_-]?id=[^&\\s\"]+",
+    "\\[\\d+/\\w+/\\d+:1[3-7]:\\d+:\\d+ [+\\-]\\d+\\]"
+};
+
+#[testing]
+val LOG_SKIPS: [13]str = [13]str{
+    "literal set", "literal set", "literal set", "line of an inner literal", "prefix literal", "prefix literal",
+    "literal set", "literal set", "line of an inner literal", "prefix literal", "literal set", "prefix literal",
+    "prefix literal"
+};
+
+test plan__skips_for_the_log_parser_patterns {
+    var k: usize = 0;
+    for (k < 13) {
+        var o: Options;
+        var f: Fixture;
+        open(?f, LOG_PATTERNS[k], o);
+        if (!f.ok) { ret 1; }
+        val got: Plan = plan(?f.re);
+        if (!str_equals(got.skip, LOG_SKIPS[k])) {
+            print.printlnf("{}: {}", LOG_PATTERNS[k], got.skip);
+            ret 2;
+        }
+        if (!close(?f)) { ret 3; }
+        k = k + 1;
+    }
     ret 0;
 }
 

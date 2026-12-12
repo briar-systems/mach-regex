@@ -13,6 +13,7 @@ The directory's root module is [`regex.compile`](../compile.md).
 | Module | |
 | :--- | :--- |
 | [`compiler`](compiler.md) | compile an Ast to a byte program |
+| [`literals`](literals.md) | how a search skips ahead: the needles read off the byte program, with folding spelled out, and the fingerprint scanned for |
 | [`program`](program.md) | a compiled program: instructions over bytes with explicit successors |
 | [`ranges`](ranges.md) | sets of code points as sorted, disjoint ranges |
 | [`utf8`](utf8.md) | code point ranges as utf-8 byte sequences |
