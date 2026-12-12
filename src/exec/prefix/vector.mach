@@ -1,0 +1,258 @@
+# vector fingerprint scans: each skips whole blocks no position of which fits, the scalar check does the rest
+
+use std.types.size.usize;
+
+use regex.compile.program.Fingerprint;
+
+$if ($mach.build.arch == $mach.arch.x86_64) {
+    use std.system.cpu;
+    use isa: std.system.cpu.features;
+
+    # 16 positions a block, while the block and the two bytes after it lie in the text
+    #[extension("ssse3")]
+    fun skip_ssse3(masks: *u8, data: *u8, len: usize, from: usize) usize {
+        var out: usize = from;
+        asm x86-64 {
+            mov rax, {masks}
+            mov rsi, {data}
+            mov rcx, {len}
+            mov r8, {from}
+            movdqu xmm8, [rax]
+            movdqu xmm9, [rax + 16]
+            movdqu xmm10, [rax + 32]
+            movdqu xmm11, [rax + 48]
+            movdqu xmm12, [rax + 64]
+            movdqu xmm13, [rax + 80]
+            movdqu xmm15, [rax + 96]
+            pxor xmm14, xmm14
+            sub rcx, 18
+            jb 3f
+            1:
+            cmp r8, rcx
+            ja 3f
+            movdqu xmm0, [rsi + r8]
+            movdqa xmm1, xmm0
+            psrlw xmm1, 4
+            pand xmm0, xmm15
+            pand xmm1, xmm15
+            movdqa xmm2, xmm8
+            pshufb xmm2, xmm0
+            movdqa xmm3, xmm9
+            pshufb xmm3, xmm1
+            pand xmm2, xmm3
+            movdqu xmm0, [rsi + r8 + 1]
+            movdqa xmm1, xmm0
+            psrlw xmm1, 4
+            pand xmm0, xmm15
+            pand xmm1, xmm15
+            movdqa xmm3, xmm10
+            pshufb xmm3, xmm0
+            movdqa xmm4, xmm11
+            pshufb xmm4, xmm1
+            pand xmm2, xmm3
+            pand xmm2, xmm4
+            movdqu xmm0, [rsi + r8 + 2]
+            movdqa xmm1, xmm0
+            psrlw xmm1, 4
+            pand xmm0, xmm15
+            pand xmm1, xmm15
+            movdqa xmm3, xmm12
+            pshufb xmm3, xmm0
+            movdqa xmm4, xmm13
+            pshufb xmm4, xmm1
+            pand xmm2, xmm3
+            pand xmm2, xmm4
+            pcmpeqb xmm2, xmm14
+            pmovmskb edx, xmm2
+            xor edx, 0xffff
+            jnz 2f
+            add r8, 16
+            jmp 1b
+            2:
+            bsf edx, edx
+            add r8, rdx
+            3:
+            mov {out}, r8
+        }
+        ret out;
+    }
+
+    # 32 positions a block, while the block and the two bytes after it lie in the text
+    #[extension("avx2")]
+    fun skip_avx2(masks: *u8, data: *u8, len: usize, from: usize) usize {
+        var out: usize = from;
+        asm x86-64 {
+            mov rax, {masks}
+            mov rsi, {data}
+            mov rcx, {len}
+            mov r8, {from}
+            vbroadcasti128 ymm8, [rax]
+            vbroadcasti128 ymm9, [rax + 16]
+            vbroadcasti128 ymm10, [rax + 32]
+            vbroadcasti128 ymm11, [rax + 48]
+            vbroadcasti128 ymm12, [rax + 64]
+            vbroadcasti128 ymm13, [rax + 80]
+            vbroadcasti128 ymm15, [rax + 96]
+            vpxor ymm14, ymm14, ymm14
+            sub rcx, 34
+            jb 3f
+            1:
+            cmp r8, rcx
+            ja 3f
+            vmovdqu ymm0, [rsi + r8]
+            vpsrlw ymm1, ymm0, 4
+            vpand ymm0, ymm0, ymm15
+            vpand ymm1, ymm1, ymm15
+            vpshufb ymm2, ymm8, ymm0
+            vpshufb ymm3, ymm9, ymm1
+            vpand ymm2, ymm2, ymm3
+            vmovdqu ymm0, [rsi + r8 + 1]
+            vpsrlw ymm1, ymm0, 4
+            vpand ymm0, ymm0, ymm15
+            vpand ymm1, ymm1, ymm15
+            vpshufb ymm3, ymm10, ymm0
+            vpshufb ymm4, ymm11, ymm1
+            vpand ymm2, ymm2, ymm3
+            vpand ymm2, ymm2, ymm4
+            vmovdqu ymm0, [rsi + r8 + 2]
+            vpsrlw ymm1, ymm0, 4
+            vpand ymm0, ymm0, ymm15
+            vpand ymm1, ymm1, ymm15
+            vpshufb ymm3, ymm12, ymm0
+            vpshufb ymm4, ymm13, ymm1
+            vpand ymm2, ymm2, ymm3
+            vpand ymm2, ymm2, ymm4
+            vpcmpeqb ymm2, ymm2, ymm14
+            vpmovmskb edx, ymm2
+            not edx
+            test edx, edx
+            jnz 2f
+            add r8, 32
+            jmp 1b
+            2:
+            bsf edx, edx
+            add r8, rdx
+            3:
+            mov {out}, r8
+        }
+        ret out;
+    }
+
+    # how many bytes a scan takes at a time on this machine
+    # ---
+    # ret: 32 with avx2, 16 with ssse3, else 0
+    pub fun lanes() u32 {
+        if (isa.SELECTED_AVX2 || cpu.features().avx2)   { ret 32; }
+        if (isa.SELECTED_SSSE3 || cpu.features().ssse3) { ret 16; }
+        ret 0;
+    }
+
+    # skip whole blocks no position of which fits a fingerprint
+    # ---
+    # f:    the fingerprint, scanned in blocks of f.lanes
+    # data: the text's bytes
+    # len:  the text's length
+    # from: where to begin
+    # ret:  from, or a later position with no fitting one before it
+    pub fun skip(f: *Fingerprint, data: *u8, len: usize, from: usize) usize {
+        if (f.lanes == 32) { ret skip_avx2(?f.masks[0], data, len, from); }
+        if (f.lanes == 16) { ret skip_ssse3(?f.masks[0], data, len, from); }
+        ret from;
+    }
+}
+$or ($mach.build.arch == $mach.arch.aarch64) {
+    # 16 positions a block, while the block and the two bytes after it lie in
+    # the text. shrn packs a nibble a lane, so the first fit is a quarter of
+    # the trailing zero count
+    fun skip_neon(masks: *u8, data: *u8, len: usize, from: usize) usize {
+        var out: usize = from;
+        asm armv8-a {
+            mov x10, {masks}
+            mov x11, {data}
+            mov x12, {len}
+            mov x13, {from}
+            ld1 {v16.16b, v17.16b, v18.16b, v19.16b}, [x10], 64
+            ld1 {v20.16b, v21.16b, v22.16b}, [x10]
+            subs x12, x12, 18
+            b.lo 3f
+            1:
+            cmp x13, x12
+            b.hi 3f
+            add x14, x11, x13
+            ld1 {v0.16b}, [x14]
+            ushr v1.16b, v0.16b, 4
+            and v0.16b, v0.16b, v22.16b
+            tbl v2.16b, {v16.16b}, v0.16b
+            tbl v3.16b, {v17.16b}, v1.16b
+            and v2.16b, v2.16b, v3.16b
+            add x15, x14, 1
+            ld1 {v0.16b}, [x15]
+            ushr v1.16b, v0.16b, 4
+            and v0.16b, v0.16b, v22.16b
+            tbl v3.16b, {v18.16b}, v0.16b
+            tbl v4.16b, {v19.16b}, v1.16b
+            and v2.16b, v2.16b, v3.16b
+            and v2.16b, v2.16b, v4.16b
+            add x15, x14, 2
+            ld1 {v0.16b}, [x15]
+            ushr v1.16b, v0.16b, 4
+            and v0.16b, v0.16b, v22.16b
+            tbl v3.16b, {v20.16b}, v0.16b
+            tbl v4.16b, {v21.16b}, v1.16b
+            and v2.16b, v2.16b, v3.16b
+            and v2.16b, v2.16b, v4.16b
+            cmtst v2.16b, v2.16b, v2.16b
+            shrn v2.8b, v2.8h, 4
+            fmov x9, d2
+            cbnz x9, 2f
+            add x13, x13, 16
+            b 1b
+            2:
+            rbit x9, x9
+            clz x9, x9
+            lsr x9, x9, 2
+            add x13, x13, x9
+            3:
+            mov {out}, x13
+        }
+        ret out;
+    }
+
+    # how many bytes a scan takes at a time on this machine
+    # ---
+    # ret: 16, for neon
+    pub fun lanes() u32 {
+        ret 16;
+    }
+
+    # skip whole blocks no position of which fits a fingerprint
+    # ---
+    # f:    the fingerprint, scanned in blocks of f.lanes
+    # data: the text's bytes
+    # len:  the text's length
+    # from: where to begin
+    # ret:  from, or a later position with no fitting one before it
+    pub fun skip(f: *Fingerprint, data: *u8, len: usize, from: usize) usize {
+        if (f.lanes == 16) { ret skip_neon(?f.masks[0], data, len, from); }
+        ret from;
+    }
+}
+$or {
+    # how many bytes a scan takes at a time on this machine
+    # ---
+    # ret: 0, a byte at a time
+    pub fun lanes() u32 {
+        ret 0;
+    }
+
+    # skip whole blocks no position of which fits a fingerprint
+    # ---
+    # f:    the fingerprint
+    # data: the text's bytes
+    # len:  the text's length
+    # from: where to begin
+    # ret:  from, with no vector scan here
+    pub fun skip(f: *Fingerprint, data: *u8, len: usize, from: usize) usize {
+        ret from;
+    }
+}

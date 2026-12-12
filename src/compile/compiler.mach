@@ -23,6 +23,7 @@ use std.types.string.str_equals;
 use std.types.string.str_len;
 use std.types.view.view;
 
+use regex.compile.literals;
 use prog: regex.compile.program;
 use regex.compile.program.Assert;
 use regex.compile.program.Inst;
@@ -198,6 +199,10 @@ fun generate(a: *A.Allocator, tree: *syntax.Ast, backward: bool) res[Prog, synta
             prefix(?p);
             firsts(?c, a);
             inner(?c);
+        }
+        if (!c.failed) {
+            val chosen: res[bool, A.Error] = literals.choose(?p, a);
+            if (sel chosen.err) { fail(?c, Kind.memory{}, 0); }
         }
     }
     if (!c.failed) { classify(?p); }

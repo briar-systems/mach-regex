@@ -20,6 +20,7 @@ Uses types from [`regex.exec.backtrack`](exec/backtrack.md), [`regex.exec.dfa`](
 | [`Regex`](#regex) | `rec` | a compiled pattern |
 | [`Cache`](#cache) | `rec` | the scratch of searching with one Regex |
 | [`Iter`](#iter) | `rec` | where a search for successive matches has reached |
+| [`Plan`](#plan) | `rec` | how searches with a Regex run, for a debug dump |
 
 | Functions | |
 | :--- | :--- |
@@ -33,7 +34,7 @@ Uses types from [`regex.exec.backtrack`](exec/backtrack.md), [`regex.exec.dfa`](
 | [`slot_count`](#slot_count) | the capture slots a captures call fills, two per group and two for the match |
 | [`group_name`](#group_name) | a group's name |
 | [`group_index`](#group_index) | the index of a named group |
-| [`plan`](#plan) | how searches with a Regex find a match's bounds and its groups, for a debug dump |
+| [`plan`](#plan-1) | how searches with a Regex run |
 | [`is_match`](#is_match) | whether the Regex matches anywhere in a text |
 | [`find`](#find) | the leftmost match at or after an offset |
 | [`captures`](#captures) | the leftmost match at or after an offset, with every group's bounds |
@@ -156,6 +157,26 @@ where a search for successive matches has reached
 | :--- | :--- | :--- |
 | `from` | `usize` | where the next search begins |
 | `last` | `usize` | where the previous match ended, NONE before the first |
+
+### Plan
+
+```mach
+pub rec Plan {
+    bounds: str;
+    groups: str;
+    skip:   str;
+    scan:   str;
+}
+```
+
+how searches with a Regex run, for a debug dump
+
+| Field | Type | |
+| :--- | :--- | :--- |
+| `bounds` | `str` | how a match's bounds are found |
+| `groups` | `str` | how its groups are found |
+| `skip` | `str` | what a search with no thread alive skips ahead to |
+| `scan` | `str` | how it scans for that |
 
 ## Functions
 
@@ -296,10 +317,10 @@ the index of a named group
 ### plan
 
 ```mach
-pub fun plan(re: *Regex) str
+pub fun plan(re: *Regex) Plan
 ```
 
-how searches with a Regex find a match's bounds and its groups, for a debug dump
+how searches with a Regex run
 
 the bounds come from the forward dfa alone when every match has one length,
 else from the forward and backward dfas. the groups come from fixed offsets
@@ -309,7 +330,7 @@ engine, else from the backtracker or the pike vm over the bounds.
 | Parameter | |
 | :--- | :--- |
 | `re` | the Regex |
-| **returns** | the plan, as "bounds: \<how>; groups: \<how>" |
+| **returns** | the plan |
 
 ### is_match
 

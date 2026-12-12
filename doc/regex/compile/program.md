@@ -20,6 +20,9 @@ Source: [`src/compile/program.mach`](../../../src/compile/program.mach)
 | [`Look`](#look) | `rec` | test an empty-width assertion |
 | [`Sparse`](#sparse) | `rec` | a run of the program's transitions, sorted and disjoint |
 | [`Inst`](#inst) | `tag` | one instruction |
+| [`Skip`](#skip) | `tag` | how a search skips ahead while no thread is alive |
+| [`Needle`](#needle) | `rec` | bytes some match begins with, a set of bytes at each offset |
+| [`Fingerprint`](#fingerprint) | `rec` | what a search scans for to skip: bytes at up to three consecutive offsets, each fitting one of eight buckets, looked up by nibble |
 | [`Prog`](#prog) | `rec` | a compiled program |
 
 | Functions | |
@@ -37,6 +40,8 @@ Source: [`src/compile/program.mach`](../../../src/compile/program.mach)
 | :--- | :--- | :--- | :--- |
 | `MAX_PREFIX` | `u32` | `16` | the most bytes of a required prefix a program keeps |
 | `MAX_FIRSTS` | `u32` | `16` | the most first bytes a program keeps |
+| `MAX_NEEDLES` | `u32` | `32` | the most needles a program keeps |
+| `NEEDLE_LEN` | `u32` | `8` | the most offsets of a needle |
 | `RANK` | `[256]u8` | `[256]u8{ 55, 52, 51, 50, 49, 48, 47, 46, 45, 103, 242, 66, 67, 229, 44, 43, 42, 41, 40, 39, 38, 37, 36, 35, 34, 33, 56, 32, 31, 30, 29, 28, 255, 148, 164, 149, 136, 160, 155, 173, 221, 222, 134, 122, 232, 202, 215, 224, 208, 220, 204, 187, 183, 179, 177, 168, 178, 200, 226, 195, 154, 184, 174, 126, 120, 191, 157, 194, 170, 189, 162, 161, 150, 193, 142, 137, 171, 176, 185, 167, 186, 112, 175, 192, 188, 156, 140, 143, 123, 133, 128, 147, 138, 146, 114, 223, 151, 249, 216, 238, 236, 253, 227, 218, 230, 247, 135, 180, 241, 233, 246, 244, 231, 139, 245, 243, 251, 235, 201, 196, 240, 214, 152, 182, 205, 181, 127, 27, 212, 211, 210, 213, 228, 197, 169, 159, 131, 172, 105, 80, 98, 96, 97, 81, 207, 145, 116, 115, 144, 130, 153, 121, 107, 132, 109, 110, 124, 111, 82, 108, 118, 141, 113, 129, 119, 125, 165, 117, 92, 106, 83, 72, 99, 93, 65, 79, 166, 237, 163, 199, 190, 225, 209, 203, 198, 217, 219, 206, 234, 248, 158, 239, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, }` | how common each byte is in typical text, higher for more common, from the memchr crate's default ranking, which is in the public domain |
 
 ## Types
@@ -175,6 +180,65 @@ a zeroed instruction is fail, so an unfilled slot never matches.
 | `save` | `Save` | record the position in a capture slot |
 | `look` | `Look` | an empty-width assertion |
 
+### Skip
+
+```mach
+pub tag Skip: u8 {
+    none;
+    prefix;
+    needles;
+    firsts;
+    inner;
+}
+```
+
+how a search skips ahead while no thread is alive
+
+| Case | Payload | |
+| :--- | :--- | :--- |
+| `none` |  | it cannot |
+| `prefix` |  | to the next occurrence of the literal every match begins with |
+| `needles` |  | to the next occurrence of one of the needles every match begins with one of |
+| `firsts` |  | to the next of the bytes every match begins with one of |
+| `inner` |  | to the line of the next occurrence of a literal every match contains |
+
+### Needle
+
+```mach
+pub rec Needle {
+    len:  u32;
+    sets: [8][32]u8;
+}
+```
+
+bytes some match begins with, a set of bytes at each offset
+
+| Field | Type | |
+| :--- | :--- | :--- |
+| `len` | `u32` | how many offsets |
+| `sets` | `[8][32]u8` | each offset's bytes, a bit per byte |
+
+### Fingerprint
+
+```mach
+pub rec Fingerprint {
+    width:  u32;
+    offset: u32;
+    lanes:  u32;
+    masks:  [112]u8;
+}
+```
+
+what a search scans for to skip: bytes at up to three consecutive offsets,
+each fitting one of eight buckets, looked up by nibble
+
+| Field | Type | |
+| :--- | :--- | :--- |
+| `width` | `u32` | how many offsets, 1 to 3 |
+| `offset` | `u32` | how far past where a match could begin the first of them sits |
+| `lanes` | `u32` | how many bytes the scan takes at a time, 0 for one at a time |
+| `masks` | `[112]u8` | for each offset the buckets of each low nibble then of each high nibble, 16 bytes each, then sixteen nibble masks |
+
 ### Prog
 
 ```mach
@@ -189,6 +253,9 @@ pub rec Prog {
     first_count: u32;
     inner:       [16]u8;
     inner_len:   u32;
+    needles:     Vector[Needle];
+    skip:        Skip;
+    scan:        Fingerprint;
     classes:     [256]u8;
     class_count: u32;
 }
@@ -208,6 +275,9 @@ a compiled program
 | `first_count` | `u32` | how many, 1 to 16, or 0 when there are more or a match can begin without a byte |
 | `inner` | `[16]u8` | a literal every match contains, the first inner_len bytes, kept only when no match can span a newline |
 | `inner_len` | `u32` | how many bytes of inner there are, 0 for none |
+| `needles` | `Vector[Needle]` | the needles every match begins with one of, when skip is needles |
+| `skip` | `Skip` | how a search skips ahead |
+| `scan` | `Fingerprint` | the fingerprint it scans for, when it skips |
 | `classes` | `[256]u8` | each byte's class. the program never tells two bytes of a class apart |
 | `class_count` | `u32` | how many classes there are |
 
