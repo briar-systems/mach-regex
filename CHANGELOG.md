@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-12
+
+### Added
+
+- `regex.api` forwards the compile error types `Error` and `Kind`, so a caller names `res[api.Regex, api.Error]` with only `regex.api` imported (#69).
+- `api.plan(re)` returns a `Plan` record naming the passes a pattern takes: its bounds, groups, skip and scan (#70, #72).
+
+### Changed
+
+- Captures come from the DFA's match bounds where the pattern fixes every group's distance from them, so the backtracking pass is skipped, and fixed-length patterns skip the backward DFA. LangArena's Template::Regex goes from 4.7x to about 1.5x C (#70).
+- A search skips ahead on a prefix literal, a literal set, first bytes or an inner literal, with AVX2 or SSSE3 chosen at run time and NEON on aarch64. Case folding is included. LangArena's Etc::LogParser runs about 3.5x faster, ahead of C. The std range is `^10.11.0` (#72).
+
+### Fixed
+
+- A vector scan that ran out of whole blocks read one byte past the end of the text, which could fault at a page boundary (#72).
+
 ## [0.2.1] - 2026-12-11
 
 ### Changed
