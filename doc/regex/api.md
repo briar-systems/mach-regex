@@ -11,54 +11,47 @@ was made for. positions are byte offsets into the text, which is utf-8.
 
 Source: [`src/api.mach`](../../src/api.mach)
 
-Uses types from [`regex.exec.backtrack`](exec/backtrack.md), [`regex.exec.dfa`](exec/dfa.md), [`regex.exec.onepass`](exec/onepass.md), [`regex.exec.pikevm`](exec/pikevm.md).
+Uses types from [`regex.exec.backtrack`](exec/backtrack.md), [`regex.exec.dfa`](exec/dfa.md), [`regex.exec.onepass`](exec/onepass.md), [`regex.exec.pikevm`](exec/pikevm.md), [`regex.exec.shape`](exec/shape.md).
 
 | Type | | |
 | :--- | :--- | :--- |
 | [`Options`](#options) | `rec` | how a pattern is compiled |
 | [`Match`](#match) | `rec` | a match's bounds |
 | [`Regex`](#regex) | `rec` | a compiled pattern |
-| [`Cache`](#cache-1) | `rec` | the scratch of searching with one Regex |
+| [`Cache`](#cache) | `rec` | the scratch of searching with one Regex |
 | [`Iter`](#iter) | `rec` | where a search for successive matches has reached |
 
-| On `Options` | |
-| :--- | :--- |
-| [`compile_with`](#compile_with) | compile a pattern with options |
-
-| On `Regex` | |
+| Functions | |
 | :--- | :--- |
 | [`compile`](#compile) | compile a pattern with the default options |
+| [`compile_with`](#compile_with) | compile a pattern with options |
 | [`dnit`](#dnit) | release a Regex |
-| [`cache`](#cache) | make the scratch for searching with a Regex |
+| [`error_text`](#error_text) | the message for a compile error |
+| [`cache`](#cache-1) | make the scratch for searching with a Regex |
+| [`cache_dnit`](#cache_dnit) | release a Cache |
 | [`group_count`](#group_count) | the number of capturing groups, not counting the whole match |
 | [`slot_count`](#slot_count) | the capture slots a captures call fills, two per group and two for the match |
 | [`group_name`](#group_name) | a group's name |
 | [`group_index`](#group_index) | the index of a named group |
+| [`plan`](#plan) | how searches with a Regex find a match's bounds and its groups, for a debug dump |
 | [`is_match`](#is_match) | whether the Regex matches anywhere in a text |
 | [`find`](#find) | the leftmost match at or after an offset |
 | [`captures`](#captures) | the leftmost match at or after an offset, with every group's bounds |
-| [`next`](#next) | the next match of a successive search, as Go's FindAll gives them |
-
-| On `Cache` | |
-| :--- | :--- |
-| [`cache_dnit`](#cache_dnit) | release a Cache |
-
-| On `Iter` | |
-| :--- | :--- |
 | [`iter`](#iter-1) | a search for successive matches from the start of a text |
-
-| Functions | |
-| :--- | :--- |
-| [`error_text`](#error_text) | the message for a compile error |
+| [`next`](#next) | the next match of a successive search, as Go's FindAll gives them |
 | [`quote`](#quote) | append a text with every metacharacter escaped, so it compiles to a pattern that matches exactly that text |
-
-| Constants | |
-| :--- | :--- |
-| [`NONE`](#constants) | a capture slot for a group that took no part in the match |
 
 ---
 
-## Options
+## Constants
+
+| Name | Type | Value | |
+| :--- | :--- | :--- | :--- |
+| `NONE` | `usize` | `0xFFFFFFFFFFFFFFFF` | a capture slot for a group that took no part in the match |
+
+## Types
+
+### Options
 
 ```mach
 pub rec Options {
@@ -82,22 +75,7 @@ how a pattern is compiled
 | `longest` | `bool` | leftmost-longest matching rather than leftmost-first |
 | `literal` | `bool` | the pattern is literal text with no operators |
 
-### compile_with
-
-```mach
-pub fun compile_with(a: *std.allocator.Allocator, pattern: View, o: Options) res[Regex, Error]
-```
-
-compile a pattern with options
-
-| Parameter | |
-| :--- | :--- |
-| `a` | the allocator the Regex lives in |
-| `pattern` | the pattern's utf-8 |
-| `o` | how to compile it |
-| **returns** | the Regex, or the first error in the pattern |
-
-## Match
+### Match
 
 ```mach
 pub rec Match {
@@ -113,7 +91,7 @@ a match's bounds
 | `start` | `usize` | the offset of its first byte |
 | `end` | `usize` | the offset just past its last byte |
 
-## Regex
+### Regex
 
 ```mach
 pub rec Regex {
@@ -124,6 +102,7 @@ pub rec Regex {
     offsets: Vector[usize];
     longest: bool;
     onepass: regex.exec.onepass.OnePass;
+    shape:   regex.exec.shape.Shape;
 }
 ```
 
@@ -138,6 +117,47 @@ a compiled pattern
 | `offsets` | `Vector[usize]` | where each group's name starts in names, one more than the groups |
 | `longest` | `bool` | it matches leftmost-longest |
 | `onepass` | `regex.exec.onepass.OnePass` | its one-pass table, ready when the program is one-pass |
+| `shape` | `regex.exec.shape.Shape` | where its matches fix their length and capture slots |
+
+### Cache
+
+```mach
+pub rec Cache {
+    vm:  regex.exec.pikevm.Cache;
+    bt:  regex.exec.backtrack.Cache;
+    one: regex.exec.onepass.Cache;
+    fwd: regex.exec.dfa.Dfa;
+    bwd: regex.exec.dfa.Dfa;
+}
+```
+
+the scratch of searching with one Regex
+
+| Field | Type | |
+| :--- | :--- | :--- |
+| `vm` | `regex.exec.pikevm.Cache` | the pike vm's scratch |
+| `bt` | `regex.exec.backtrack.Cache` | the bounded backtracker's scratch |
+| `one` | `regex.exec.onepass.Cache` | the one-pass engine's scratch |
+| `fwd` | `regex.exec.dfa.Dfa` | the lazy dfa that finds where a match ends |
+| `bwd` | `regex.exec.dfa.Dfa` | the lazy dfa that finds where it begins |
+
+### Iter
+
+```mach
+pub rec Iter {
+    from: usize;
+    last: usize;
+}
+```
+
+where a search for successive matches has reached
+
+| Field | Type | |
+| :--- | :--- | :--- |
+| `from` | `usize` | where the next search begins |
+| `last` | `usize` | where the previous match ended, NONE before the first |
+
+## Functions
 
 ### compile
 
@@ -153,6 +173,21 @@ compile a pattern with the default options
 | `pattern` | the pattern's utf-8 |
 | **returns** | the Regex, or the first error in the pattern |
 
+### compile_with
+
+```mach
+pub fun compile_with(a: *std.allocator.Allocator, pattern: View, o: Options) res[Regex, Error]
+```
+
+compile a pattern with options
+
+| Parameter | |
+| :--- | :--- |
+| `a` | the allocator the Regex lives in |
+| `pattern` | the pattern's utf-8 |
+| `o` | how to compile it |
+| **returns** | the Regex, or the first error in the pattern |
+
 ### dnit
 
 ```mach
@@ -164,6 +199,19 @@ release a Regex
 | Parameter | |
 | :--- | :--- |
 | `re` | the Regex |
+
+### error_text
+
+```mach
+pub fun error_text(e: Error) str
+```
+
+the message for a compile error
+
+| Parameter | |
+| :--- | :--- |
+| `e` | the error |
+| **returns** | a lowercase description, as RE2 words it |
 
 ### cache
 
@@ -178,6 +226,18 @@ make the scratch for searching with a Regex
 | `a` | the allocator the scratch lives in |
 | `re` | the Regex it serves |
 | **returns** | the Cache, or the memory error |
+
+### cache_dnit
+
+```mach
+pub fun cache_dnit(c: *Cache)
+```
+
+release a Cache
+
+| Parameter | |
+| :--- | :--- |
+| `c` | the Cache |
 
 ### group_count
 
@@ -233,6 +293,24 @@ the index of a named group
 | `name` | the name |
 | **returns** | the group's index, or none when no group has that name |
 
+### plan
+
+```mach
+pub fun plan(re: *Regex) str
+```
+
+how searches with a Regex find a match's bounds and its groups, for a debug dump
+
+the bounds come from the forward dfa alone when every match has one length,
+else from the forward and backward dfas. the groups come from fixed offsets
+from the bounds when the shape fixes every slot, else from the one-pass
+engine, else from the backtracker or the pike vm over the bounds.
+
+| Parameter | |
+| :--- | :--- |
+| `re` | the Regex |
+| **returns** | the plan, as "bounds: \<how>; groups: \<how>" |
+
 ### is_match
 
 ```mach
@@ -284,6 +362,18 @@ end, group 0 being the whole match, and NONE for a group that took no part.
 | `slots` | where the offsets go, slot_count(re) of them |
 | **returns** | whether there is a match |
 
+### iter
+
+```mach
+pub fun iter() Iter
+```
+
+a search for successive matches from the start of a text
+
+| Parameter | |
+| :--- | :--- |
+| **returns** | the Iter |
+
 ### next
 
 ```mach
@@ -303,83 +393,6 @@ empty match the search moves on by one code point.
 | `it` | where the search has reached |
 | **returns** | the match, or none when there are no more |
 
-## Cache
-
-```mach
-pub rec Cache {
-    vm:  regex.exec.pikevm.Cache;
-    bt:  regex.exec.backtrack.Cache;
-    one: regex.exec.onepass.Cache;
-    fwd: regex.exec.dfa.Dfa;
-    bwd: regex.exec.dfa.Dfa;
-}
-```
-
-the scratch of searching with one Regex
-
-| Field | Type | |
-| :--- | :--- | :--- |
-| `vm` | `regex.exec.pikevm.Cache` | the pike vm's scratch |
-| `bt` | `regex.exec.backtrack.Cache` | the bounded backtracker's scratch |
-| `one` | `regex.exec.onepass.Cache` | the one-pass engine's scratch |
-| `fwd` | `regex.exec.dfa.Dfa` | the lazy dfa that finds where a match ends |
-| `bwd` | `regex.exec.dfa.Dfa` | the lazy dfa that finds where it begins |
-
-### cache_dnit
-
-```mach
-pub fun cache_dnit(c: *Cache)
-```
-
-release a Cache
-
-| Parameter | |
-| :--- | :--- |
-| `c` | the Cache |
-
-## Iter
-
-```mach
-pub rec Iter {
-    from: usize;
-    last: usize;
-}
-```
-
-where a search for successive matches has reached
-
-| Field | Type | |
-| :--- | :--- | :--- |
-| `from` | `usize` | where the next search begins |
-| `last` | `usize` | where the previous match ended, NONE before the first |
-
-### iter
-
-```mach
-pub fun iter() Iter
-```
-
-a search for successive matches from the start of a text
-
-| Parameter | |
-| :--- | :--- |
-| **returns** | the Iter |
-
-## Functions
-
-### error_text
-
-```mach
-pub fun error_text(e: Error) str
-```
-
-the message for a compile error
-
-| Parameter | |
-| :--- | :--- |
-| `e` | the error |
-| **returns** | a lowercase description, as RE2 words it |
-
 ### quote
 
 ```mach
@@ -394,10 +407,4 @@ that matches exactly that text
 | `text` | the text |
 | `out` | where the escaped text is appended |
 | **returns** | false when the allocator refuses |
-
-## Constants
-
-| Name | Type | Value | |
-| :--- | :--- | :--- | :--- |
-| `NONE` | `usize` | `0xFFFFFFFFFFFFFFFF` | a capture slot for a group that took no part in the match |
 

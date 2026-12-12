@@ -21,11 +21,13 @@ Uses types from [`regex.syntax`](../syntax.md).
 | [`compile`](#compile) | compile an Ast to a program |
 | [`reverse`](#reverse) | compile an Ast to a program that reads the text right to left |
 
-| Constants | |
-| :--- | :--- |
-| [`MAX_INSTS`](#constants) | the most instructions a program may hold |
-
 ---
+
+## Constants
+
+| Name | Type | Value | |
+| :--- | :--- | :--- | :--- |
+| `MAX_INSTS` | `usize` | `1048576` | the most instructions a program may hold |
 
 ## Functions
 
@@ -60,10 +62,4 @@ it records no captures and has no prefix.
 | `a` | the allocator the program grows in |
 | `tree` | the Ast, whose unicode class names are resolved here |
 | **returns** | the program, or the first error |
-
-## Constants
-
-| Name | Type | Value | |
-| :--- | :--- | :--- | :--- |
-| `MAX_INSTS` | `usize` | `1048576` | the most instructions a program may hold |
 

@@ -30,6 +30,7 @@ fwd api.group_name;
 fwd api.is_match;
 fwd api.iter;
 fwd api.next;
+fwd api.plan;
 fwd api.quote;
 fwd api.slot_count;
 fwd syntax.Error;

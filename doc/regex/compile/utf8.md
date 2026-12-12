@@ -17,17 +17,16 @@ Source: [`src/compile/utf8.mach`](../../../src/compile/utf8.mach)
 | :--- | :--- | :--- |
 | [`Seq`](#seq) | `rec` | a sequence of byte ranges, one per encoded byte |
 
-| On `Seq` | |
-| :--- | :--- |
-| [`sequences`](#sequences) | append the sequences of a code point range, in order |
-
 | Functions | |
 | :--- | :--- |
 | [`encode`](#encode) | encode a code point into out, which holds 4 bytes, giving its length |
+| [`sequences`](#sequences) | append the sequences of a code point range, in order |
 
 ---
 
-## Seq
+## Types
+
+### Seq
 
 ```mach
 pub rec Seq {
@@ -45,21 +44,6 @@ a sequence of byte ranges, one per encoded byte
 | `lo` | `[4]u8` | the first byte at each position |
 | `hi` | `[4]u8` | the last byte at each position |
 
-### sequences
-
-```mach
-pub fun sequences(lo: u32, hi: u32, out: *Vector[Seq]) bool
-```
-
-append the sequences of a code point range, in order
-
-| Parameter | |
-| :--- | :--- |
-| `lo` | the first code point |
-| `hi` | the last code point |
-| `out` | where the sequences go |
-| **returns** | false when the allocator refuses |
-
 ## Functions
 
 ### encode
@@ -75,4 +59,19 @@ encode a code point into out, which holds 4 bytes, giving its length
 | `cp` | a code point, not a surrogate |
 | `out` | the first of 4 bytes to write |
 | **returns** | how many bytes it takes |
+
+### sequences
+
+```mach
+pub fun sequences(lo: u32, hi: u32, out: *Vector[Seq]) bool
+```
+
+append the sequences of a code point range, in order
+
+| Parameter | |
+| :--- | :--- |
+| `lo` | the first code point |
+| `hi` | the last code point |
+| `out` | where the sequences go |
+| **returns** | false when the allocator refuses |
 

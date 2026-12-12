@@ -1,9 +1,4 @@
-# where a program's capture slots sit relative to a match's bounds
-#
-# a slot whose one save every match passes, at a fixed number of bytes from the
-# program's start or from its match, is known once the lazy dfas have found the
-# match's bounds, and so is the start of a match of fixed length. when every
-# slot is known that way, captures need no pass beyond the dfas.
+# where a program's capture slots sit relative to a match's bounds, so the dfas' bounds can give every group
 
 use A: std.allocator;
 use std.collections.vector;
