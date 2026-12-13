@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-13
+
+### Changed
+
+- A pattern whose every match begins at a prefilter candidate (a prefix literal, a literal set or a set of first bytes) takes its bounds from the forward DFA anchored at each candidate in turn, instead of finding the start with the backward DFA. The first candidate that matches anchored is the leftmost match. A guard charges failed anchored runs against the text they covered and falls back to the two-pass search past a constant factor, so search time stays linear. LangArena's Template::Regex runs 23% faster (1.78 s to 1.37 s) (#76).
+
 ## [0.2.2] - 2026-12-12
 
 ### Added
