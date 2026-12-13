@@ -304,8 +304,13 @@ tag Bounds: u8 {
 }
 
 # the leftmost match at or after from, forward to where it ends, then backward
-# to the earliest position it can begin, unless every match has one length
+# to the earliest position it can begin, unless every match has one length or
+# begins at a candidate the prefilter finds
 fun bounds(re: *Regex, c: *Cache, text: View, from: usize) Bounds {
+    if (re.shape.length == shape.NONE && starts_at_candidates(?re.prog)) {
+        val b: Bounds = from_candidates(re, c, text, from);
+        if (!(sel b.gave_up)) { ret b; }
+    }
     val end: dfa.Outcome = dfa.forward(?c.fwd, ?re.prog, text, from, false);
     if (sel end.none) { ret Bounds.none{}; }
     if (sel end.found) {
@@ -314,6 +319,43 @@ fun bounds(re: *Regex, c: *Cache, text: View, from: usize) Bounds {
         if (sel begin.found) { ret Bounds.found{Match{start: begin.found, end: end.found}}; }
     }
     ret Bounds.gave_up{};
+}
+
+# whether every match begins where the prefilter finds a candidate
+fun starts_at_candidates(p: *Prog) bool {
+    ret sel p.skip.prefix || sel p.skip.needles || sel p.skip.firsts;
+}
+
+# the bytes a failed anchored run is charged beyond what it read, for the work of finding its candidate
+val CANDIDATE_COST: usize = 16;
+
+# the work anchored runs may do before the forward and backward dfas take over
+val SLACK: usize = 256;
+
+# the leftmost match, as the first candidate an anchored forward run matches from
+#
+# the leftmost candidate that matches anchored is the leftmost match, and its
+# anchored end is the end that match takes. failed runs can overlap, which is
+# quadratic on text with many candidates and no match, so once their work
+# outgrows twice the text they covered the search gives up, and the caller
+# takes the forward and backward dfas, which read it once.
+fun from_candidates(re: *Regex, c: *Cache, text: View, from: usize) Bounds {
+    var at:    usize = from;
+    var work:  usize = 0;
+    var cover: usize = from;
+    for {
+        var next: usize = 0;
+        if (!prefix.candidate(?re.prog, text, at, ?next)) { ret Bounds.none{}; }
+        var reach: usize       = 0;
+        val end:   dfa.Outcome = dfa.anchored(?c.fwd, ?re.prog, text, next, ?reach);
+        if (sel end.found)   { ret Bounds.found{Match{start: next, end: end.found}}; }
+        if (sel end.gave_up) { ret Bounds.gave_up{}; }
+        if (reach > cover)   { cover = reach; }
+        work = work + (reach - next) + CANDIDATE_COST;
+        if (work > (cover - from) * 2 + SLACK) { ret Bounds.gave_up{}; }
+        at = next + 1;
+    }
+    ret Bounds.none{};
 }
 
 # how searches with a Regex run, for a debug dump
@@ -332,7 +374,8 @@ pub rec Plan {
 # how searches with a Regex run
 #
 # the bounds come from the forward dfa alone when every match has one length,
-# else from the forward and backward dfas. the groups come from fixed offsets
+# else from it anchored at each candidate when every match begins at one, else
+# from the forward and backward dfas. the groups come from fixed offsets
 # from the bounds when the shape fixes every slot, else from the one-pass
 # engine, else from the backtracker or the pike vm over the bounds.
 # ---
@@ -340,7 +383,12 @@ pub rec Plan {
 # ret: the plan
 pub fun plan(re: *Regex) Plan {
     var out: Plan = Plan{bounds: "forward and backward dfas", groups: "backtracker or pike vm", skip: "none", scan: "none"};
-    if (re.shape.length != shape.NONE) { out.bounds = "forward dfa, fixed length"; }
+    if (re.shape.length != shape.NONE) {
+        out.bounds = "forward dfa, fixed length";
+    }
+    or (starts_at_candidates(?re.prog)) {
+        out.bounds = "forward dfa anchored at each candidate";
+    }
     if (re.shape.derived) {
         out.groups = "offsets from the bounds";
     }
@@ -713,12 +761,13 @@ test captures__shape_matches_the_engines_on_a_corpus {
 test plan__picks_the_fewest_passes {
     val both:  str = "forward and backward dfas";
     val fixed: str = "forward dfa, fixed length";
+    val each:  str = "forward dfa anchored at each candidate";
     val shape: str = "offsets from the bounds";
-    if (!plans("{{(.*?)}}", both, shape, "prefix literal"))                   { ret 1; }
+    if (!plans("{{(.*?)}}", each, shape, "prefix literal"))                   { ret 1; }
     if (!plans("id=(\\d{4})-(\\w\\w)", fixed, shape, "prefix literal"))       { ret 2; }
-    if (!plans("(a)|bc", both, "one-pass", "first bytes"))                    { ret 3; }
-    if (!plans("(a+)(a+)", both, "backtracker or pike vm", "prefix literal")) { ret 4; }
-    if (!plans("(?i)get|post", both, shape, "literal set"))                   { ret 5; }
+    if (!plans("(a)|bc", each, "one-pass", "first bytes"))                    { ret 3; }
+    if (!plans("(a+)(a+)", each, "backtracker or pike vm", "prefix literal")) { ret 4; }
+    if (!plans("(?i)get|post", each, shape, "literal set"))                   { ret 5; }
     if (!plans("[a-z]+=\\d", both, shape, "line of an inner literal"))        { ret 6; }
     if (!plans("\\w+", both, shape, "none"))                                  { ret 7; }
     ret 0;
@@ -960,6 +1009,64 @@ test search__prefix_scan_steps_only_at_candidates {
     open(?f, "^ab", o);
     if (!f.ok || f.re.prog.prefix_len != 0) { ret 9; }
     if (!close(?f))                         { ret 10; }
+    ret 0;
+}
+
+test search__candidates_keep_leftmost_first {
+    var o: Options;
+    var f: Fixture;
+    open(?f, "{{(.*?)}}", o);
+    if (!f.ok) { ret 1; }
+    # overlapping candidates: the first one that matches anchored wins, and the lazy body stops at the first close
+    if (!finds(?f, "x{{{{a}}}}", 0, 1, 8))    { ret 2; }
+    if (!finds(?f, "{{{a}} {{b}}", 0, 0, 6))  { ret 3; }
+    if (!finds(?f, "{{{a}} {{b}}", 1, 1, 6))  { ret 4; }
+    if (!finds(?f, "{{{a}} {{b}}", 2, 7, 12)) { ret 5; }
+    if (!misses(?f, "{{ \n }} {{ x", 0))      { ret 6; }
+    if (!close(?f))                           { ret 7; }
+    o.longest = true;
+    open(?f, "{{(.*)}}", o);
+    if (!f.ok)                                { ret 8; }
+    if (!finds(?f, "{{{a}} {{b}}", 0, 0, 12)) { ret 9; }
+    if (!close(?f))                           { ret 10; }
+    ret 0;
+}
+
+test search__candidates_stay_linear_with_no_match {
+    var src: heap.Source;
+    var h:   heap.Heap;
+    var a:   A.Allocator;
+    heap.native_source(?src);
+    heap.init(?h, ?src, 0);
+    heap.allocator(?a, ?h);
+    # a megabyte of opening braces, each a candidate whose anchored run reads to the end
+    var body: Vector[u8] = vector.init[u8](?a);
+    var k:    usize      = 0;
+    for (k < 1048576) {
+        put(?body, '{');
+        k = k + 1;
+    }
+    val made: res[Regex, Error] = compile(?a, text("{{(.*?)}}"));
+    if (sel made.err) { ret 1; }
+    var re: Regex             = made.ok;
+    val c:  res[Cache, Error] = cache(?a, ?re);
+    if (sel c.err) { ret 2; }
+    var cc:  Cache = c.ok;
+    val all: View  = view(body.data, body.len);
+    # the anchored runs give up after a few candidates, and the forward dfa reads the text once
+    val b: Bounds = from_candidates(?re, ?cc, all, 0);
+    if (!(sel b.gave_up)) { ret 3; }
+    val m: opt[Match] = find(?re, ?cc, all, 0);
+    if (!(sel m.none)) { ret 4; }
+    # a close at the very end makes the first candidate the match
+    put(?body, '}');
+    put(?body, '}');
+    val m2: opt[Match] = find(?re, ?cc, view(body.data, body.len), 0);
+    if (sel m2.none)                                   { ret 5; }
+    if (m2.some.start != 0 || m2.some.end != body.len) { ret 6; }
+    cache_dnit(?cc);
+    dnit(?re);
+    vector.dnit[u8](?body);
     ret 0;
 }
 
