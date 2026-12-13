@@ -36,6 +36,7 @@ Source: [`src/exec/dfa.mach`](../../../src/exec/dfa.mach)
 | [`init`](#init) | make a lazy dfa for a program |
 | [`dnit`](#dnit) | release a dfa's arena and scratch |
 | [`forward`](#forward) | search forward for where the leftmost match ends |
+| [`anchored`](#anchored) | search forward for where the match beginning exactly at a position ends |
 | [`backward`](#backward) | search backward from where a match ends for the earliest position it can begin |
 
 ---
@@ -196,6 +197,23 @@ search forward for where the leftmost match ends
 | `from` | where matches may begin, a code point boundary |
 | `earliest` | stop at the first match found, for a search that asks only whether one exists |
 | **returns** | the end of the leftmost match, none, or gave_up |
+
+### anchored
+
+```mach
+pub fun anchored(d: *Dfa, p: *Prog, text: View, at: usize, reach: *usize) Outcome
+```
+
+search forward for where the match beginning exactly at a position ends
+
+| Parameter | |
+| :--- | :--- |
+| `d` | a forward dfa for the program |
+| `p` | the program |
+| `text` | the text |
+| `at` | where the match must begin, a code point boundary |
+| `reach` | where the search stopped reading |
+| **returns** | the end of the match, none, or gave_up |
 
 ### backward
 

@@ -323,7 +323,8 @@ pub fun plan(re: *Regex) Plan
 how searches with a Regex run
 
 the bounds come from the forward dfa alone when every match has one length,
-else from the forward and backward dfas. the groups come from fixed offsets
+else from it anchored at each candidate when every match begins at one, else
+from the forward and backward dfas. the groups come from fixed offsets
 from the bounds when the shape fixes every slot, else from the one-pass
 engine, else from the backtracker or the pike vm over the bounds.
 

@@ -54,7 +54,12 @@ A search runs a lazy DFA. As the text calls for them, it builds states that
 each stand for every way the pattern could be matching at once, so reading a
 byte soon becomes a single table lookup. It reads forward to where the leftmost
 match ends, then runs a reversed copy of the pattern backward from there to
-where the match begins. Its states live in a fixed arena in the `Cache`. A
+where the match begins. When every match begins where the skip below finds a
+candidate, the search instead runs the DFA anchored at each candidate in turn,
+and the first that matches gives both ends in one pass. Anchored runs that fail
+and overlap are charged against the text they cover, and past a small multiple
+of it the search goes back to the forward and backward passes, so it stays
+linear. Its states live in a fixed arena in the `Cache`. A
 pattern that needs more states than the arena holds too often makes the search
 fall back to a Pike VM, which runs every way of matching in step with at most
 one thread per instruction.
