@@ -630,16 +630,35 @@ fun context_at(d: *Dfa, text: View, at: usize, edge: bool) u32 {
 # earliest: stop at the first match found, for a search that asks only whether one exists
 # ret:      the end of the leftmost match, none, or gave_up
 pub fun forward(d: *Dfa, p: *Prog, text: View, from: usize, earliest: bool) Outcome {
+    var reach: usize = 0;
+    ret scan(d, p, text, from, earliest, false, ?reach);
+}
+
+# search forward for where the match beginning exactly at a position ends
+# ---
+# d:     a forward dfa for the program
+# p:     the program
+# text:  the text
+# at:    where the match must begin, a code point boundary
+# reach: where the search stopped reading
+# ret:   the end of the match, none, or gave_up
+pub fun anchored(d: *Dfa, p: *Prog, text: View, at: usize, reach: *usize) Outcome {
+    ret scan(d, p, text, at, false, true, reach);
+}
+
+# run the forward dfa from a position, starting new threads at later positions unless anchored
+#[inline("always")]
+fun scan(d: *Dfa, p: *Prog, text: View, from: usize, earliest: bool, anchored: bool, reach: *usize) Outcome {
     d.cleared = false;
     d.since   = from;
     val trans:   *u32  = d.trans.data;
     val classes: *u8   = ?p.classes[0];
     val data:    *u8   = text.data;
     val len:     usize = text.len;
-    var h:       u32   = start(d, p, context_at(d, text, from - 1, from == 0), false);
+    var h:       u32   = start(d, p, context_at(d, text, from - 1, from == 0), anchored);
     var last:    usize = NONE;
     var at:      usize = from;
-    var skip:    bool  = prefix.skips(p);
+    var skip:    bool  = !anchored && prefix.skips(p);
     var tries:   usize = 0;
     var gained:  usize = 0;
     if (h == UNKNOWN) { ret Outcome.gave_up{}; }
@@ -694,6 +713,7 @@ pub fun forward(d: *Dfa, p: *Prog, text: View, from: usize, earliest: bool) Outc
         h  = t;
         at = at + 1;
     }
+    @reach = at;
     if (last == NONE) { ret Outcome.none{}; }
     ret Outcome.found{last};
 }
