@@ -33,6 +33,7 @@ pub fun skips(p: *Prog) bool {
 # p: the program, its fingerprint built
 pub fun prepare(p: *Prog) {
     p.scan.lanes = vector.lanes();
+    p.need.lanes = p.scan.lanes;
 }
 
 # the buckets whose bytes are at a position, which needs width bytes from it in the text
@@ -86,6 +87,33 @@ fun check(p: *Prog, text: View, from: usize, start: usize, bits: u8, at: *usize)
     for (line > from && text.data[line - 1] != '\n') { line = line - 1; }
     @at = line;
     ret true;
+}
+
+# whether the literal every match contains is in a text at or after from, without which there
+# is no match to search for
+#
+# a search that finds a match has read as far as this does, as the match contains the literal,
+# so looking before each of many searches of one text still reads it once.
+# ---
+# p:    the program
+# text: the text
+# from: where to look from
+# ret:  false when it is not there, true when it is, is skipped to anyway, or there is none
+pub fun possible(p: *Prog, text: View, from: usize) bool {
+    if (p.inner_len == 0 || sel p.skip.inner) { ret true; }
+    val f:     *Fingerprint = ?p.need;
+    val width: usize        = f.width::usize;
+    if (text.len < width) { ret false; }
+    val last: usize = text.len - width;
+    var h:    usize = from + f.offset::usize;
+    for (h <= last) {
+        h = vector.skip(f, text.data, text.len, h);
+        for (h <= last && fits(f, text.data, h) == 0) { h = h + 1; }
+        if (h > last)                                                         { ret false; }
+        if (same(?p.inner[0], p.inner_len::usize, text, h - f.offset::usize)) { ret true; }
+        h = h + 1;
+    }
+    ret false;
 }
 
 # find the next position at or after from where a match could begin
@@ -201,6 +229,56 @@ val SCAN_PIECES: [20]str = [20]str{
     "x", "xxxxxxxxxxxxxxx", "get", "GeT", "pOsT", "po\xC5\xBFt", "sky", "\xE2\x84\xAAelvin", "POST /a HTTP", "POST",
     " 5", " 503 ", "=", ".35", "\n", "c", "bc", "SpIdEr", "crawl", "ab"
 };
+
+test possible__agrees_with_a_plain_look_whatever_the_scan {
+    var t: testing.Testing;
+    testing.init(?t);
+    val a:     *A.Allocator = testing.allocator_of(?t);
+    var flags: syntax.Flags;
+    # the literal's rarest byte is its last, so the fingerprint sits past its start
+    val src:  str                           = "\\s*a(ab)z";
+    var tree: res[syntax.Ast, syntax.Error] = syntax.parse(a, view(src, str_len(src)), flags, false);
+    if (sel tree.err) { ret 1; }
+    var made: res[Prog, syntax.Error] = compile.compile(a, ?tree.ok);
+    if (sel made.err) { ret 2; }
+    var p: Prog = made.ok;
+    if (p.inner_len != 4 || skips(?p) && sel p.skip.inner) { ret 3; }
+
+    var buf:  [90]u8;
+    var most: u32   = vector.lanes();
+    var at:   usize = 0;
+    # the literal at each place of texts of each length, and one that lacks its last byte before it
+    for (at < 86) {
+        var k: usize = 0;
+        for (k < 90) {
+            buf[k] = 'a';
+            k      = k + 1;
+        }
+        buf[at + 2] = 'b';
+        buf[at + 3] = 'z';
+        if (at > 8) { buf[at - 6] = 'b'; }
+        var len: usize = 0;
+        for (len <= 90) {
+            var from: usize = 0;
+            for (from <= len) {
+                val want:  bool = from <= at && at + 4 <= len;
+                var lanes: u32  = 0;
+                for (lanes <= most) {
+                    p.need.lanes = lanes;
+                    if (possible(?p, view(?buf[0], len), from) != want) { ret 4; }
+                    lanes = lanes + 16;
+                }
+                from = from + 7;
+            }
+            len = len + 1;
+        }
+        at = at + 1;
+    }
+    program.dnit(?p);
+    syntax.dnit(?tree.ok);
+    testing.dnit(?t);
+    ret 0;
+}
 
 test candidate__vector_scans_agree_with_the_scalar_check {
     var t: testing.Testing;

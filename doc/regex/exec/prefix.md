@@ -10,6 +10,7 @@ Source: [`src/exec/prefix.mach`](../../../src/exec/prefix.mach)
 | :--- | :--- |
 | [`skips`](#skips) | whether a search can skip ahead while no thread is alive |
 | [`prepare`](#prepare) | pick the scan this machine runs best |
+| [`possible`](#possible) | whether the literal every match contains is in a text at or after from, without which there is no match to search for |
 | [`candidate`](#candidate) | find the next position at or after from where a match could begin |
 
 ---
@@ -40,6 +41,25 @@ pick the scan this machine runs best
 | Parameter | |
 | :--- | :--- |
 | `p` | the program, its fingerprint built |
+
+### possible
+
+```mach
+pub fun possible(p: *Prog, text: View, from: usize) bool
+```
+
+whether the literal every match contains is in a text at or after from, without which there
+is no match to search for
+
+a search that finds a match has read as far as this does, as the match contains the literal,
+so looking before each of many searches of one text still reads it once.
+
+| Parameter | |
+| :--- | :--- |
+| `p` | the program |
+| `text` | the text |
+| `from` | where to look from |
+| **returns** | false when it is not there, true when it is, is skipped to anyway, or there is none |
 
 ### candidate
 

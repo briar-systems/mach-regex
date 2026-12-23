@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- A text without a literal every match contains is answered with no match by a scan for the literal, before any engine starts. It was only so for a pattern that cannot span a newline and has no prefix, so `(\w{0,20}\s?){0,5}q` built DFA states for every line of a text with no `q`. Over 60,000 such lines it takes 4.3 ms where it took 2.3 s (#54).
+- The literal is found within groups, repeats that must match at least once, across assertions, and among caseless characters under `(?i)`, where only the plain literals of the pattern's top concatenation were looked at. More patterns also skip to the literal's line (#54).
+
 ## [0.3.0] - 2026-12-22
 
 ### Changed

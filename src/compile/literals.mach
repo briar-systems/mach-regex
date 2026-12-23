@@ -296,7 +296,8 @@ fun literal(f: *Fingerprint, bytes: *u8, len: u32) {
 # choose how a search skips ahead, once the prefix, first bytes and inner literal are known
 #
 # a required prefix is the surest, then the needles, then the first bytes and
-# last the inner literal, which only finds the line a match lies within.
+# last the inner literal, which only finds the line a match lies within, so only when no
+# match spans two. an inner literal not skipped to is what a text is first looked through for.
 # ---
 # p:   the program
 # a:   the allocator the paths are followed in
@@ -304,6 +305,7 @@ fun literal(f: *Fingerprint, bytes: *u8, len: u32) {
 pub fun choose(p: *Prog, a: *A.Allocator) res[bool, A.Error] {
     p.needles.len = 0;
     p.skip        = Skip.none{};
+    if (p.inner_len > 0) { literal(?p.need, ?p.inner[0], p.inner_len); }
     if (p.prefix_len > 0) {
         p.skip = Skip.prefix{};
         literal(?p.scan, ?p.prefix[0], p.prefix_len);
@@ -347,9 +349,9 @@ pub fun choose(p: *Prog, a: *A.Allocator) res[bool, A.Error] {
         }
         ret res[bool, A.Error].ok{true};
     }
-    if (p.inner_len > 0) {
+    if (p.inner_len > 0 && p.one_line) {
         p.skip = Skip.inner{};
-        literal(?p.scan, ?p.inner[0], p.inner_len);
+        p.scan = p.need;
         ret res[bool, A.Error].ok{true};
     }
     ret res[bool, A.Error].ok{false};
