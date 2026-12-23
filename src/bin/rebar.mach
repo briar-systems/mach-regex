@@ -10,8 +10,8 @@ use std.chrono.time;
 use std.chrono.time.Instant;
 use std.collections.vector;
 use std.collections.vector.Vector;
-use std.filesystem;
 use std.io.reader;
+use std.io.stream;
 use std.print;
 use std.process.exec;
 use std.runtime;
@@ -315,7 +315,7 @@ fun main(argc: i64, argv: **u8) i64 {
     heap.init(?h, ?src, 0);
     heap.allocator(?a, ?h);
 
-    var input: reader.Reader                     = filesystem.reader(filesystem.STDIN);
+    var input: reader.Reader                     = stream.reader(stream.STDIN);
     var raw:   res[Vector[u8], reader.ReadError] = reader.read_all(?a, ?input);
     if (sel raw.err) { ret fail("failed to read the benchmark from stdin"); }
     var c: Config;
