@@ -277,6 +277,7 @@ pub rec Ast {
     ranges:  Vector[Range];
     names:   Vector[View];
     root:    usize;
+    lines:   bool;
 }
 ```
 
@@ -291,6 +292,7 @@ a parsed pattern
 | `ranges` | `Vector[Range]` | the ranges of every set |
 | `names` | `Vector[View]` | each group's name by index, empty for unnamed and for index 0 |
 | `root` | `usize` | the index of the root node |
+| `lines` | `bool` | each line of what is searched is a text of its own: a match is within one, and the start and end of the text are those of its line |
 
 ## Functions
 

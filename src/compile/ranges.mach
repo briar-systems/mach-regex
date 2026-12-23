@@ -5,6 +5,8 @@
 # appending may leave a set unsorted until canonical runs.
 
 use A: std.allocator;
+#[testing]
+use std.allocator.testing;
 use std.collections.sort;
 use std.collections.vector;
 use std.collections.vector.Vector;
@@ -87,6 +89,41 @@ pub fun negate(v: *Vector[Range], scratch: *Vector[Range]) bool {
     ret copy(scratch, v);
 }
 
+# take a code point out of a canonical set, which stays canonical
+# ---
+# v:   the set, canonical
+# cp:  the code point, which need not be in it
+# ret: false when the allocator refuses
+pub fun remove(v: *Vector[Range], cp: u32) bool {
+    var i: usize = 0;
+    for (i < v.len && v.data[i].hi < cp) { i = i + 1; }
+    if (i == v.len || v.data[i].lo > cp) { ret true; }
+    val r: Range = v.data[i];
+    if (r.lo < cp && r.hi > cp) {
+        # what is above it becomes a range of its own, moved down to its place
+        if (!append(v, cp + 1, r.hi)) { ret false; }
+        var k: usize = v.len - 1;
+        for (k > i + 1) {
+            val above: Range = v.data[k];
+            v.data[k]     = v.data[k - 1];
+            v.data[k - 1] = above;
+            k             = k - 1;
+        }
+        v.data[i].hi = cp - 1;
+        ret true;
+    }
+    if (r.lo < cp) { v.data[i].hi = cp - 1; }
+    or (r.hi > cp) { v.data[i].lo = cp + 1; }
+    or {
+        for (i + 1 < v.len) {
+            v.data[i] = v.data[i + 1];
+            i         = i + 1;
+        }
+        v.len = v.len - 1;
+    }
+    ret true;
+}
+
 # make a set's contents another's
 fun copy(from: *Vector[Range], to: *Vector[Range]) bool {
     to.len = 0;
@@ -140,4 +177,23 @@ pub fun append_table(v: *Vector[Range], t: unicode.Table) bool {
         i = i + 1;
     }
     ret true;
+}
+
+test remove__takes_one_code_point_out_wherever_it_is {
+    var t: testing.Testing;
+    testing.init(?t);
+    var v: Vector[Range] = vector.init[Range](testing.allocator_of(?t));
+    if (!append(?v, 5, 5) || !append(?v, 9, 20) || !append(?v, 30, 40) || !append(?v, 50, 60)) { ret 1; }
+
+    # what is not there, then the middle, the ends and the whole of a range
+    if (!remove(?v, 7) || !remove(?v, 70) || v.len != 4)                         { ret 2; }
+    if (!remove(?v, 10) || v.len != 5)                                           { ret 3; }
+    if (v.data[1].lo != 9 || v.data[1].hi != 9 || v.data[2].lo != 11)            { ret 4; }
+    if (v.data[2].hi != 20 || v.data[3].lo != 30 || v.data[4].lo != 50)          { ret 5; }
+    if (!remove(?v, 30) || !remove(?v, 60) || v.len != 5)                        { ret 6; }
+    if (v.data[3].lo != 31 || v.data[3].hi != 40 || v.data[4].hi != 59)          { ret 7; }
+    if (!remove(?v, 5) || v.len != 4 || v.data[0].lo != 9 || v.data[3].lo != 50) { ret 8; }
+    vector.dnit[Range](?v);
+    testing.dnit(?t);
+    ret 0;
 }
