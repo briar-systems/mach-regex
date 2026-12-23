@@ -1,6 +1,6 @@
 [project]
 id = "regex"
-version = "0.2.3"
+version = "0.3.0"
 mach = "^8"
 src = "src"
 work = "out/{target.name}/{profile.name}"
@@ -71,5 +71,5 @@ simd = "scalarize"
 
 [dep.std]
 git = "https://github.com/briar-systems/mach-std"
-version = "^10.11.0"
-pin = "3d8b72defa9c328acbebba9b7b609d1934b574d7"
+version = "^11.0.0"
+pin = "e0f0c11ebc45d0d873631be79ccfefc2a09d21bf"

@@ -2,7 +2,7 @@
 
 use std.allocator;
 use std.allocator.page;
-use std.filesystem;
+use std.io.stream;
 use std.print;
 use std.runtime;
 use std.types.option.opt;
@@ -20,7 +20,7 @@ fun text(s: str) View {
 }
 
 fun show(v: View) {
-    filesystem.write(filesystem.STDOUT, v.data, v.len);
+    stream.write(stream.STDOUT, v.data, v.len);
 }
 
 #[symbol("main")]
