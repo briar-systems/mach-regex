@@ -46,6 +46,9 @@ pub val NONE: usize = 0xFFFFFFFFFFFFFFFF;
 # ungreedy:         repetition prefers fewer, as (?U)
 # longest:          leftmost-longest matching rather than leftmost-first
 # literal:          the pattern is literal text with no operators
+# lines:            each line is a text of its own, so ^ \A $ and \z are its ends and no match
+#                   reads a newline: the first match from a position is the one that searching
+#                   each line in turn from there finds
 pub rec Options {
     case_insensitive: bool;
     multi_line:       bool;
@@ -53,6 +56,7 @@ pub rec Options {
     ungreedy:         bool;
     longest:          bool;
     literal:          bool;
+    lines:            bool;
 }
 
 # a match's bounds
@@ -130,6 +134,7 @@ pub fun compile_with(a: *A.Allocator, pattern: View, o: Options) res[Regex, Erro
     var tree:  res[syntax.Ast, syntax.Error] = syntax.parse(a, pattern, flags, o.literal);
     if (sel tree.err) { ret res[Regex, Error].err{tree.err}; }
     fin { syntax.dnit(?tree.ok); }
+    tree.ok.lines = o.lines;
     var p: res[Prog, Error] = program.compile(a, ?tree.ok);
     if (sel p.err) { ret res[Regex, Error].err{p.err}; }
     val r: res[Prog, Error] = program.reverse(a, ?tree.ok);
@@ -416,13 +421,31 @@ pub fun plan(re: *Regex) Plan {
 # text: the text
 # ret:  whether there is a match
 pub fun is_match(re: *Regex, c: *Cache, text: View) bool {
-    if (!prefix.possible(?re.prog, text, 0)) { ret false; }
-    val o: dfa.Outcome = dfa.forward(?c.fwd, ?re.prog, text, 0, true);
-    if (sel o.gave_up) {
-        var b: [2]usize;
-        ret pikevm.search(?re.prog, ?c.vm, text, 0, false, re.longest, 2, ?b[0]);
-    }
-    ret sel o.found;
+    val end: opt[usize] = reach(re, c, text, 0);
+    ret sel end.some;
+}
+
+# where a search first knows there is a match at or after an offset
+#
+# it stops there, so it reads no further than find does and does not look for where the match
+# begins. with the lines option it is within the first line that has a match, which is
+# all a search for lines needs.
+# ---
+# re:   the Regex
+# c:    a Cache made for it
+# text: the text
+# from: where to begin, moved forward to a code point boundary
+# ret:  the end of a match, no later than the leftmost match ends, or none when there is none
+pub fun reach(re: *Regex, c: *Cache, text: View, from: usize) opt[usize] {
+    if (from > text.len) { ret opt[usize].none{}; }
+    val at: usize = aligned(text, from);
+    if (!prefix.possible(?re.prog, text, at)) { ret opt[usize].none{}; }
+    val o: dfa.Outcome = dfa.forward(?c.fwd, ?re.prog, text, at, true);
+    if (sel o.found) { ret opt[usize].some{o.found}; }
+    if (sel o.none)  { ret opt[usize].none{}; }
+    var b: [2]usize;
+    if (!pikevm.search(?re.prog, ?c.vm, text, at, false, re.longest, 2, ?b[0])) { ret opt[usize].none{}; }
+    ret opt[usize].some{b[1]};
 }
 
 # the leftmost match at or after an offset
@@ -1012,6 +1035,101 @@ test search__prefix_scan_steps_only_at_candidates {
     open(?f, "^ab", o);
     if (!f.ok || f.re.prog.prefix_len != 0) { ret 9; }
     if (!close(?f))                         { ret 10; }
+    ret 0;
+}
+
+# patterns that read a newline or ask where the text ends, each its own way
+#[testing]
+val LINE_PATTERNS: [20]str = [20]str{
+    "^b", "\\Ab", "c$", "c\\z", "^$", "\\s+x", "[^a]b", "(?s).b", "(?s)a.*c", "a\\nb", "(?i)\\n|B", "\\W\\b", "\\B", "x*",
+    "[[:space:]]", "(?-m)^(a|b)+$", "(a[^;]*);", "\\D+=", "\\x{e9}|^\\W$", "(\\w{0,3}\\s?){0,4}c"
+};
+
+# whether searching a text with the lines option finds, line for line, what searching each of
+# its lines by itself does, first by first
+#[testing]
+fun lines_agree(a: *A.Allocator, pattern: str, longest: bool, all: View, hits: *usize) bool {
+    var o: Options;
+    o.longest = longest;
+    var one: res[Regex, Error] = compile_with(a, text(pattern), o);
+    o.lines = true;
+    var whole: res[Regex, Error] = compile_with(a, text(pattern), o);
+    if (sel one.err)   { ret false; }
+    if (sel whole.err) { ret false; }
+    var c: res[Cache, Error] = cache(a, ?one.ok);
+    var d: res[Cache, Error] = cache(a, ?whole.ok);
+    if (sel c.err) { ret false; }
+    if (sel d.err) { ret false; }
+
+    var same: bool       = true;
+    var next: opt[Match] = find(?whole.ok, ?d.ok, all, 0);
+    var from: usize      = 0;
+    for (same && from <= all.len) {
+        var end: usize = from;
+        for (end < all.len && all.data[end] != '\n') { end = end + 1; }
+        val want: opt[Match] = find(?one.ok, ?c.ok, view(?all.data[from], end - from), 0);
+        if (sel want.some) {
+            @hits = @hits + 1;
+            if (sel next.some) { same = next.some.start == from + want.some.start && next.some.end == from + want.some.end; }
+            or                 { same = false; }
+            val soon: opt[usize] = reach(?whole.ok, ?d.ok, all, from);
+            if (sel soon.some) { same = same && soon.some >= from && soon.some <= from + want.some.end; }
+            or                 { same = false; }
+            if (same)          { next = find(?whole.ok, ?d.ok, all, end + 1); }
+        }
+        or (sel next.some) { same = next.some.start > end; }
+        from = end + 1;
+    }
+    if (sel next.some) { same = false; }
+    val past: opt[usize] = reach(?whole.ok, ?d.ok, all, all.len + 1);
+    if (sel past.some) { same = false; }
+    cache_dnit(?c.ok);
+    cache_dnit(?d.ok);
+    dnit(?one.ok);
+    dnit(?whole.ok);
+    ret same;
+}
+
+test find__lines_are_each_a_text_of_their_own {
+    var src: heap.Source;
+    var h:   heap.Heap;
+    var a:   A.Allocator;
+    heap.native_source(?src);
+    heap.init(?h, ?src, 0);
+    heap.allocator(?a, ?h);
+    var body: Vector[u8] = vector.init[u8](?a);
+    var seed: u64        = 0x9e3779b97f4a7c15;
+    var n:    usize      = 0;
+    for (n < 1200) {
+        seed = seed ^ (seed << 13);
+        seed = seed ^ (seed >> 7);
+        seed = seed ^ (seed << 17);
+        val piece: str   = PIECES[((seed >> 32) % 38)::usize];
+        var k:     usize = 0;
+        for (piece[k] != 0) {
+            put(?body, piece[k]);
+            k = k + 1;
+        }
+        # lines of a few pieces, and now and then an empty one
+        if ((seed >> 20) % 4 == 0) { put(?body, '\n'); }
+        n = n + 1;
+    }
+    val all:  View  = view(body.data, body.len);
+    var hits: usize = 0;
+    var p:    usize = 0;
+    for (p < 62) {
+        var pattern: str = CORPUS[p % 42];
+        if (p >= 42) { pattern = LINE_PATTERNS[p - 42]; }
+        if (!lines_agree(?a, pattern, false, all, ?hits) || !lines_agree(?a, pattern, true, all, ?hits)) {
+            show("  pattern: ", text(pattern));
+            ret 1;
+        }
+        p = p + 1;
+    }
+    # the last line of a text that ends in a newline is an empty one
+    if (!lines_agree(?a, "^$", false, text("a\n"), ?hits) || !lines_agree(?a, "^$", false, text(""), ?hits)) { ret 2; }
+    vector.dnit[u8](?body);
+    if (hits < 1000) { ret 3; }
     ret 0;
 }
 

@@ -36,6 +36,7 @@ Uses types from [`regex.exec.backtrack`](exec/backtrack.md), [`regex.exec.dfa`](
 | [`group_index`](#group_index) | the index of a named group |
 | [`plan`](#plan-1) | how searches with a Regex run |
 | [`is_match`](#is_match) | whether the Regex matches anywhere in a text |
+| [`reach`](#reach) | where a search first knows there is a match at or after an offset |
 | [`find`](#find) | the leftmost match at or after an offset |
 | [`captures`](#captures) | the leftmost match at or after an offset, with every group's bounds |
 | [`iter`](#iter-1) | a search for successive matches from the start of a text |
@@ -62,6 +63,7 @@ pub rec Options {
     ungreedy:         bool;
     longest:          bool;
     literal:          bool;
+    lines:            bool;
 }
 ```
 
@@ -75,6 +77,7 @@ how a pattern is compiled
 | `ungreedy` | `bool` | repetition prefers fewer, as (?U) |
 | `longest` | `bool` | leftmost-longest matching rather than leftmost-first |
 | `literal` | `bool` | the pattern is literal text with no operators |
+| `lines` | `bool` | each line is a text of its own, so ^ \\A $ and \\z are its ends and no match reads a newline: the first match from a position is the one that searching each line in turn from there finds |
 
 ### Match
 
@@ -347,6 +350,26 @@ whether the Regex matches anywhere in a text
 | `c` | a Cache made for it |
 | `text` | the text |
 | **returns** | whether there is a match |
+
+### reach
+
+```mach
+pub fun reach(re: *Regex, c: *Cache, text: View, from: usize) opt[usize]
+```
+
+where a search first knows there is a match at or after an offset
+
+it stops there, so it reads no further than find does and does not look for where the match
+begins. with the lines option it is within the first line that has a match, which is
+all a search for lines needs.
+
+| Parameter | |
+| :--- | :--- |
+| `re` | the Regex |
+| `c` | a Cache made for it |
+| `text` | the text |
+| `from` | where to begin, moved forward to a code point boundary |
+| **returns** | the end of a match, no later than the leftmost match ends, or none when there is none |
 
 ### find
 

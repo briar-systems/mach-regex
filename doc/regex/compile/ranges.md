@@ -17,6 +17,7 @@ Uses types from [`regex.unicode`](../unicode.md).
 | [`append`](#append) | append a range, giving false when the allocator refuses |
 | [`canonical`](#canonical) | sort the set and merge ranges that overlap or touch |
 | [`negate`](#negate) | replace a canonical set with its complement over every code point |
+| [`remove`](#remove) | take a code point out of a canonical set, which stays canonical |
 | [`fold`](#fold) | add every case variant of a set's code points, as RE2 folds a class |
 | [`append_table`](#append_table) | append a unicode table's ranges to a set |
 
@@ -69,6 +70,20 @@ replace a canonical set with its complement over every code point
 | :--- | :--- |
 | `v` | the set, canonical |
 | `scratch` | storage the complement is built in, emptied first |
+| **returns** | false when the allocator refuses |
+
+### remove
+
+```mach
+pub fun remove(v: *Vector[Range], cp: u32) bool
+```
+
+take a code point out of a canonical set, which stays canonical
+
+| Parameter | |
+| :--- | :--- |
+| `v` | the set, canonical |
+| `cp` | the code point, which need not be in it |
 | **returns** | false when the allocator refuses |
 
 ### fold

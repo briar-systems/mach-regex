@@ -38,6 +38,7 @@ Source: [`src/lib/regex.mach`](../../../src/lib/regex.mach)
 | `Plan` | `rec` | [`regex.api.Plan`](../api.md#plan) | how searches with a Regex run, for a debug dump |
 | `plan` | `fun` | [`regex.api.plan`](../api.md#plan-1) | how searches with a Regex run |
 | `quote` | `fun` | [`regex.api.quote`](../api.md#quote) | append a text with every metacharacter escaped, so it compiles to a pattern that matches exactly that text |
+| `reach` | `fun` | [`regex.api.reach`](../api.md#reach) | where a search first knows there is a match at or after an offset |
 | `slot_count` | `fun` | [`regex.api.slot_count`](../api.md#slot_count) | the capture slots a captures call fills, two per group and two for the match |
 | `Error` | `rec` | [`regex.syntax.errors.Error`](../syntax/errors.md#error) | a syntax error |
 | `Kind` | `tag` | [`regex.syntax.errors.Kind`](../syntax/errors.md#kind) | the kind of a syntax error |

@@ -29,6 +29,12 @@ where it begins, and `error_text` words it as RE2 does: `a(b` gives offset 1,
 | `ungreedy` | repetition prefers fewer, as `(?U)` |
 | `longest` | leftmost-longest matching rather than leftmost-first |
 | `literal` | the whole pattern is literal text, with no operators |
+| `lines` | each line is a text of its own: `^`, `\A`, `$` and `\z` are its ends, and no match reads a `\n` |
+
+With `lines`, one search of a whole text finds the first line a pattern matches,
+where the match is the one a search of that line by itself finds. Searching on
+from the end of that line finds the next, which is far quicker than cutting the
+text into lines and searching each when few of them match. A `\r` before the `\n` is part of its line.
 
 `quote` escapes every metacharacter in a text, appending to a `Vector[u8]`, so
 the result compiles to a pattern that matches exactly that text.
@@ -51,6 +57,9 @@ fin { regex.cache_dnit(?c.ok); }
 Texts are `View`s of UTF-8 bytes, and positions are byte offsets into them.
 
 - `is_match` says whether the pattern matches anywhere in a text.
+- `reach` gives the end of a match as soon as there is known to be one at or
+  after an offset. With `lines` it is in the first line that has a match, and
+  finding that line this way is quicker than with `find`.
 - `find` gives the leftmost match at or after an offset as a `Match`, its
   `start` and the `end` just past it, or none.
 

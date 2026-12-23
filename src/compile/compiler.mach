@@ -633,12 +633,12 @@ fun node(c: *Compiler, i: usize, next: u32) u32 {
         keep(c, i);
         ret at;
     }
-    if (sel n.begin_line)        { ret look(c, Assert.begin_line{}, next); }
-    if (sel n.end_line)          { ret look(c, Assert.end_line{}, next); }
-    if (sel n.begin_text)        { ret look(c, Assert.begin_text{}, next); }
-    if (sel n.end_text)          { ret look(c, Assert.end_text{}, next); }
-    if (sel n.word_boundary)     { ret look(c, Assert.word_boundary{}, next); }
-    if (sel n.not_word_boundary) { ret look(c, Assert.not_word_boundary{}, next); }
+    if (sel n.begin_line || sel n.begin_text && c.tree.lines) { ret look(c, Assert.begin_line{}, next); }
+    if (sel n.end_line || sel n.end_text && c.tree.lines)     { ret look(c, Assert.end_line{}, next); }
+    if (sel n.begin_text)                                     { ret look(c, Assert.begin_text{}, next); }
+    if (sel n.end_text)                                       { ret look(c, Assert.end_text{}, next); }
+    if (sel n.word_boundary)                                  { ret look(c, Assert.word_boundary{}, next); }
+    if (sel n.not_word_boundary)                              { ret look(c, Assert.not_word_boundary{}, next); }
     if (sel n.capture) {
         if (c.reverse) { ret node(c, n.capture.sub, next); }
         val slot: u32 = n.capture.index * 2;
@@ -801,6 +801,7 @@ fun literal(c: *Compiler, cp: u32, fold: bool, next: u32) u32 {
         }
         ret set(c, next);
     }
+    if (cp == '\n' && c.tree.lines) { ret emit(c, Inst.fail{}); }
     var bytes: [4]u8;
     val n:     u32 = utf8.encode(cp, ?bytes[0]);
     var at:    u32 = next;
@@ -883,6 +884,10 @@ fun class(c: *Compiler, cls: syntax.Class, next: u32) u32 {
 # compile the set of code points in c.set to its utf-8 automaton
 fun set(c: *Compiler, next: u32) u32 {
     if (c.failed) { ret 0; }
+    if (c.tree.lines && !ranges.remove(?c.set, '\n')) {
+        fail(c, Kind.memory{}, 0);
+        ret 0;
+    }
     c.seqs.len = 0;
     var k: usize = 0;
     for (k < c.set.len) {

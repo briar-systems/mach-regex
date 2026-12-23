@@ -32,6 +32,7 @@ fwd api.next;
 fwd api.Plan;
 fwd api.plan;
 fwd api.quote;
+fwd api.reach;
 fwd api.slot_count;
 fwd api.Error;
 fwd api.Kind;

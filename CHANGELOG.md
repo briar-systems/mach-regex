@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `Options.lines` has each line of a text searched as a text of its own: `^`, `\A`, `$` and `\z` are the ends of a line, and no match reads a newline. Finding the lines a pattern matches takes one search of the text rather than one of each line (#81).
+- `reach` gives where a search first knows there is a match, which with `lines` tells the line without the time `find` takes to work out where its match begins and ends (#81).
+
 ### Changed
 
 - A text without a literal every match contains is answered with no match by a scan for the literal, before any engine starts. It was only so for a pattern that cannot span a newline and has no prefix, so `(\w{0,20}\s?){0,5}q` built DFA states for every line of a text with no `q`. Over 60,000 such lines it takes 4.3 ms where it took 2.3 s (#54).
