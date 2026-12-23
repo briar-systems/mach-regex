@@ -22,7 +22,7 @@ Regular expressions for Mach with RE2's syntax and semantics.
 Add the dependency to a project:
 
 ```sh
-mach dep add . regex --git https://github.com/briar-systems/mach-regex --range ^0.3
+mach dep add . regex --git https://github.com/briar-systems/mach-regex --range ^0.4
 ```
 
 and import it with `use regex.lib.regex;`, the one module everything is reached through:
