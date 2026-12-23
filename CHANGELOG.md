@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-23
+
 ### Added
 
 - `Options.lines` has each line of a text searched as a text of its own: `^`, `\A`, `$` and `\z` are the ends of a line, and no match reads a newline. Finding the lines a pattern matches takes one search of the text rather than one of each line (#81).
