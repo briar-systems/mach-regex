@@ -64,6 +64,11 @@ pattern that needs more states than the arena holds too often makes the search
 fall back to a Pike VM, which runs every way of matching in step with at most
 one thread per instruction.
 
+Before it starts, a search looks for a literal that every match must contain, as
+`(\w+\s*)+;` must contain `;`, and a text without it has no match. The literal
+may be within groups and within repeats that must match at least once, and is
+the longest there is that the pattern does not begin with.
+
 While no match is in progress, a search skips ahead when it can. A pattern
 whose every match begins with the same literal bytes, as `hello` in
 `hello\s+world`, is searched by scanning sixteen bytes at a time for the rarest
