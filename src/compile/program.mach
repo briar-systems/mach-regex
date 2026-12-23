@@ -180,11 +180,13 @@ pub val RANK: [256]u8 = [256]u8{
 # prefix_len:  how many bytes of prefix are required, 0 for none
 # firsts:      the bytes every match begins with one of, the first first_count of them
 # first_count: how many, 1 to 16, or 0 when there are more or a match can begin without a byte
-# inner:       a literal every match contains, the first inner_len bytes, kept only when no match can span a newline
+# inner:       a literal every match contains and the prefix does not, the first inner_len bytes
 # inner_len:   how many bytes of inner there are, 0 for none
+# one_line:    no match can span a newline
 # needles:     the needles every match begins with one of, when skip is needles
 # skip:        how a search skips ahead
 # scan:        the fingerprint it scans for, when it skips
+# need:        the fingerprint of inner, when there is one and skip is not to it
 # classes:     each byte's class. the program never tells two bytes of a class apart
 # class_count: how many classes there are
 pub rec Prog {
@@ -198,9 +200,11 @@ pub rec Prog {
     first_count: u32;
     inner:       [16]u8;
     inner_len:   u32;
+    one_line:    bool;
     needles:     Vector[Needle];
     skip:        Skip;
     scan:        Fingerprint;
+    need:        Fingerprint;
     classes:     [256]u8;
     class_count: u32;
 }

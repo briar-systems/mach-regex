@@ -42,7 +42,7 @@ Source: [`src/compile/program.mach`](../../../src/compile/program.mach)
 | `MAX_FIRSTS` | `u32` | `16` | the most first bytes a program keeps |
 | `MAX_NEEDLES` | `u32` | `32` | the most needles a program keeps |
 | `NEEDLE_LEN` | `u32` | `8` | the most offsets of a needle |
-| `RANK` | `[256]u8` | `[256]u8{ 55, 52, 51, 50, 49, 48, 47, 46, 45, 103, 242, 66, 67, 229, 44, 43, 42, 41, 40, 39, 38, 37, 36, 35, 34, 33, 56, 32, 31, 30, 29, 28, 255, 148, 164, 149, 136, 160, 155, 173, 221, 222, 134, 122, 232, 202, 215, 224, 208, 220, 204, 187, 183, 179, 177, 168, 178, 200, 226, 195, 154, 184, 174, 126, 120, 191, 157, 194, 170, 189, 162, 161, 150, 193, 142, 137, 171, 176, 185, 167, 186, 112, 175, 192, 188, 156, 140, 143, 123, 133, 128, 147, 138, 146, 114, 223, 151, 249, 216, 238, 236, 253, 227, 218, 230, 247, 135, 180, 241, 233, 246, 244, 231, 139, 245, 243, 251, 235, 201, 196, 240, 214, 152, 182, 205, 181, 127, 27, 212, 211, 210, 213, 228, 197, 169, 159, 131, 172, 105, 80, 98, 96, 97, 81, 207, 145, 116, 115, 144, 130, 153, 121, 107, 132, 109, 110, 124, 111, 82, 108, 118, 141, 113, 129, 119, 125, 165, 117, 92, 106, 83, 72, 99, 93, 65, 79, 166, 237, 163, 199, 190, 225, 209, 203, 198, 217, 219, 206, 234, 248, 158, 239, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, }` | how common each byte is in typical text, higher for more common, from the memchr crate's default ranking, which is in the public domain |
+| `RANK` | `[256]u8` | `[256]u8{...}` | how common each byte is in typical text, higher for more common, from the memchr crate's default ranking, which is in the public domain |
 
 ## Types
 
@@ -253,9 +253,11 @@ pub rec Prog {
     first_count: u32;
     inner:       [16]u8;
     inner_len:   u32;
+    one_line:    bool;
     needles:     Vector[Needle];
     skip:        Skip;
     scan:        Fingerprint;
+    need:        Fingerprint;
     classes:     [256]u8;
     class_count: u32;
 }
@@ -273,11 +275,13 @@ a compiled program
 | `prefix_len` | `u32` | how many bytes of prefix are required, 0 for none |
 | `firsts` | `[16]u8` | the bytes every match begins with one of, the first first_count of them |
 | `first_count` | `u32` | how many, 1 to 16, or 0 when there are more or a match can begin without a byte |
-| `inner` | `[16]u8` | a literal every match contains, the first inner_len bytes, kept only when no match can span a newline |
+| `inner` | `[16]u8` | a literal every match contains and the prefix does not, the first inner_len bytes |
 | `inner_len` | `u32` | how many bytes of inner there are, 0 for none |
+| `one_line` | `bool` | no match can span a newline |
 | `needles` | `Vector[Needle]` | the needles every match begins with one of, when skip is needles |
 | `skip` | `Skip` | how a search skips ahead |
 | `scan` | `Fingerprint` | the fingerprint it scans for, when it skips |
+| `need` | `Fingerprint` | the fingerprint of inner, when there is one and skip is not to it |
 | `classes` | `[256]u8` | each byte's class. the program never tells two bytes of a class apart |
 | `class_count` | `u32` | how many classes there are |
 

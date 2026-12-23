@@ -24,7 +24,8 @@ pub fun choose(p: *Prog, a: *std.allocator.Allocator) res[bool, std.allocator.Er
 choose how a search skips ahead, once the prefix, first bytes and inner literal are known
 
 a required prefix is the surest, then the needles, then the first bytes and
-last the inner literal, which only finds the line a match lies within.
+last the inner literal, which only finds the line a match lies within, so only when no
+match spans two. an inner literal not skipped to is what a text is first looked through for.
 
 | Parameter | |
 | :--- | :--- |
